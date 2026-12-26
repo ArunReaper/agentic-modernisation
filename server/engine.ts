@@ -1,0 +1,289 @@
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { LogEntry, NodeRun, RunState, WFNode, Workflow } from '../shared/types.ts';
+import { ancestors, descendants, edgeTaken, isFlow, missingFields, NAME_RE, nodeValues, pickBranch, resolved, validate } from '../shared/graph.ts';
+import type { Running, Runner } from './agent.ts';
+import type { Store } from './store.ts';
+
+export class UserError extends Error {}
+const now = () => new Date().toISOString();
+
+export type Action =
+  | { type: 'start' | 'continue'; mode: 'live' | 'dry' }
+  | { type: 'pause' | 'resume' | 'stop' | 'reset' }
+  | { type: 'runFrom' | 'runOnly'; nodeId: string; mode: 'live' | 'dry' }
+  | { type: 'retry' | 'submit' | 'stopNode'; nodeId: string }
+  | { type: 'approve'; nodeId: string; by: string }
+  | { type: 'reply'; nodeId: string; text: string };
+
+/** Schedules stages along the graph. Emits 'run' (RunState) and 'log' (workflowId, nodeId, LogEntry). */
+export class Engine extends EventEmitter {
+  private store: Store;
+  private runners: { live: Runner; dry: Runner };
+  private runs = new Map<string, RunState>();
+  private procs = new Map<string, Running>();
+
+  constructor(store: Store, runners: { live: Runner; dry: Runner }) {
+    super();
+    this.setMaxListeners(0);
+    this.store = store;
+    this.runners = runners;
+  }
+
+  run(id: string): RunState {
+    let r = this.runs.get(id);
+    if (!r) {
+      r = this.store.getRun(id) ?? { workflowId: id, mode: 'live', status: 'idle', active: false, paused: false, nodes: {} };
+      // Agents do not outlive the server, so anything still marked running was cut off.
+      for (const n of Object.values(r.nodes)) if (n.status === 'running') Object.assign(n, { status: 'failed', endedAt: now(), error: 'The tool was closed while this stage was running.' });
+      if (r.active) { r.active = false; r.status = 'stopped'; }
+      this.runs.set(id, r);
+    }
+    return r;
+  }
+  forget(id: string) { this.runs.delete(id); }
+  busy(id: string) { return Object.values(this.run(id).nodes).some((n) => n.status === 'running'); }
+
+  private wf(id: string): Workflow {
+    const wf = this.store.get(id);
+    if (!wf) throw new UserError('This workflow no longer exists.');
+    return wf;
+  }
+  private log(id: string, node: string, kind: LogEntry['kind'], text: string) {
+    const e = { t: now(), kind, text };
+    this.store.log(id, node, e);
+    this.emit('log', id, node, e);
+  }
+  private publish(run: RunState) { this.store.saveRun(run); this.emit('run', run); }
+
+  private checkLive(wf: Workflow) {
+    const { name, source, sanitized } = wf.project;
+    if (!sanitized) throw new UserError('Confirm that the legacy code is sanitized before running agents on it.');
+    if (!NAME_RE.test(name)) throw new UserError('Set an application name (letters, digits, - and _) in the workflow settings.');
+    if (!path.isAbsolute(source) || !fs.statSync(source, { throwIfNoEntry: false })?.isDirectory()) throw new UserError('Set the legacy source directory to an existing folder (absolute path).');
+    const real = fs.realpathSync(source), ws = path.resolve(this.store.root);
+    if (real === ws || ws.startsWith(real + path.sep)) throw new UserError('The legacy source directory must not contain this tool.');
+    this.store.prepareWorkspace(wf);
+  }
+
+  act(id: string, a: Action): RunState {
+    const wf = this.wf(id);
+    const run = this.run(id);
+    const node = 'nodeId' in a ? wf.nodes.find((n) => n.id === a.nodeId) : undefined;
+    if ('nodeId' in a && !node) throw new UserError('This stage no longer exists.');
+    const nr = node && (run.nodes[node.id] ??= { status: 'idle' });
+
+    if ('mode' in a) {
+      if (this.busy(id)) throw new UserError('A stage is still running. Stop it first.');
+      const err = validate(wf).find((i) => i.level === 'error');
+      if (err) throw new UserError(err.message);
+      if (a.mode === 'live') this.checkLive(wf);
+      // Dry results must never count as real ones.
+      if (a.type === 'start' || run.mode !== a.mode) { run.nodes = {}; this.store.clearLogs(id); this.emit('cleared', id); }
+      Object.assign(run, { mode: a.mode, active: true, paused: false, only: undefined, endedAt: undefined });
+      if (a.type === 'start' || !run.startedAt) run.startedAt = now();
+    }
+
+    switch (a.type) {
+      case 'start': break;
+      case 'continue':
+        for (const [k, n] of Object.entries(run.nodes)) if (n.status === 'failed') run.nodes[k] = { status: 'idle' };
+        break;
+      case 'pause': run.paused = true; break;
+      case 'resume': run.paused = false; break;
+      case 'stop':
+        run.active = false;
+        run.status = 'stopped';
+        run.endedAt = now();
+        for (const n of wf.nodes) this.kill(id, n.id);
+        break;
+      case 'reset':
+        if (this.busy(id)) throw new UserError('A stage is still running. Stop it first.');
+        Object.assign(run, { nodes: {}, active: false, paused: false, only: undefined, status: 'idle', startedAt: undefined, endedAt: undefined });
+        this.store.clearLogs(id);
+        this.emit('cleared', id);
+        break;
+      case 'runFrom':
+        for (const x of descendants(wf.edges, node!.id)) run.nodes[x] = { status: 'idle' };
+        this.settleBefore(wf, run, node!.id);
+        run.nodes[node!.id] = { status: 'idle', forced: true };
+        break;
+      case 'runOnly':
+        run.nodes[node!.id] = { status: 'idle', forced: true };
+        run.only = node!.id;
+        break;
+      case 'retry':
+        if (nr!.status === 'running') throw new UserError('This stage is already running.');
+        if (run.mode === 'live') this.checkLive(wf);
+        run.nodes[node!.id] = { status: 'idle', forced: true };
+        Object.assign(run, { active: true, paused: false });
+        break;
+      case 'submit':
+        if (nr!.status !== 'waiting' || nr!.waitReason !== 'input') throw new UserError('This stage is not waiting for its form.');
+        if (missingFields(wf, node!).length) throw new UserError(`Still missing: ${missingFields(wf, node!).join(', ')}.`);
+        run.nodes[node!.id] = { status: 'idle', forced: true };
+        Object.assign(run, { active: true, paused: false });
+        break;
+      case 'stopNode': this.kill(id, node!.id); break;
+      case 'approve':
+        if (nr!.status !== 'waiting' || nr!.waitReason !== 'approval') throw new UserError('This stage is not waiting for approval.');
+        if (!a.by.trim()) throw new UserError('Enter the name of the person approving.');
+        Object.assign(nr!, { status: 'done', waitReason: undefined, approvedBy: a.by.trim(), approvedAt: now(), endedAt: now() });
+        run.active = true;
+        this.log(id, node!.id, 'user', `Approved by ${a.by.trim()}`);
+        break;
+      case 'reply':
+        if (nr!.status === 'running') throw new UserError('Wait for the agent to finish its turn.');
+        if (!nr!.sessionId) throw new UserError('This stage has no agent session to reply to.');
+        if (!a.text.trim()) throw new UserError('Write a reply first.');
+        this.checkLive(wf);
+        run.active = true;
+        this.launch(wf, run, node!, a.text.trim());
+        break;
+    }
+    this.tick(id);
+    return run;
+  }
+
+  /** The workflow was edited: apply skips and drop stages that were deleted. */
+  onSaved(wf: Workflow) {
+    const run = this.run(wf.id);
+    const nodes = new Map(wf.nodes.map((n) => [n.id, n]));
+    for (const [nid, r] of Object.entries(run.nodes)) {
+      const n = nodes.get(nid);
+      if (!n) { this.kill(wf.id, nid); delete run.nodes[nid]; }
+      else if (n.data.skip && ['waiting', 'failed'].includes(r.status)) run.nodes[nid] = { status: 'skipped' };
+      else if (!n.data.skip && r.status === 'skipped' && ![...descendants(wf.edges, nid)].some((d) => (run.nodes[d]?.status ?? 'idle') !== 'idle')) run.nodes[nid] = { status: 'idle' };
+    }
+    if (run.active) this.tick(wf.id);
+  }
+
+  /** "Run from here": everything upstream that never ran counts as skipped, and branches point towards the target. */
+  private settleBefore(wf: Workflow, run: RunState, target: string) {
+    for (const a of ancestors(wf.edges, target)) {
+      if (resolved(run.nodes[a]) && run.nodes[a].status !== 'bypassed') continue;
+      const n = wf.nodes.find((x) => x.id === a)!;
+      const towards = wf.edges.find((e) => e.source === a && (e.target === target || descendants(wf.edges, e.target).has(target)));
+      run.nodes[a] = n.type === 'agent' ? { status: 'skipped' } : { status: 'done', chosen: n.type === 'branch' ? towards?.sourceHandle ?? 'else' : undefined };
+    }
+  }
+
+  private kill(id: string, nodeId: string) {
+    const key = `${id}/${nodeId}`, p = this.procs.get(key);
+    if (!p) return;
+    this.procs.delete(key);
+    p.kill();
+    const r = this.run(id).nodes[nodeId];
+    if (r) Object.assign(r, { status: 'failed', endedAt: now(), error: 'Stopped by you.' });
+    this.log(id, nodeId, 'error', 'Stopped by you.');
+  }
+  killAll() { for (const p of this.procs.values()) p.kill(); this.procs.clear(); }
+
+  /** Final messages of the nearest stages that led here, looking through skipped stages and branches. */
+  private upstream(wf: Workflow, run: RunState, id: string): string {
+    const parts: string[] = [], seen = new Set<string>();
+    const visit = (x: string) => {
+      for (const e of wf.edges.filter((y) => y.target === x && edgeTaken(y, wf, run.nodes))) {
+        if (seen.has(e.source)) continue;
+        seen.add(e.source);
+        const r = run.nodes[e.source];
+        if (r.result) parts.push(r.result); else visit(e.source);
+      }
+    };
+    visit(id);
+    return parts.join('\n\n');
+  }
+
+  tick(id: string) {
+    const wf = this.wf(id);
+    const run = this.run(id);
+    const flow = wf.nodes.filter(isFlow);
+    let changed = run.active;
+    while (changed) {
+      changed = false;
+      for (const n of flow) {
+        if (run.only && n.id !== run.only) continue;
+        const r = (run.nodes[n.id] ??= { status: 'idle' });
+        if (r.status !== 'idle') continue;
+        const incoming = wf.edges.filter((e) => e.target === n.id);
+        if (n.type !== 'start' && !r.forced) {
+          if (!incoming.length || !incoming.every((e) => resolved(run.nodes[e.source]))) continue;
+          if (!incoming.some((e) => edgeTaken(e, wf, run.nodes))) { r.status = 'bypassed'; changed = true; continue; }
+        }
+        if (n.type === 'agent' && !n.data.skip) {
+          if (run.paused) continue;
+          this.begin(wf, run, n, r);
+        } else if (n.type === 'agent') r.status = 'skipped';
+        else {
+          if (n.type === 'branch') {
+            r.chosen = pickBranch(n.data.cases ?? [], (c) => {
+              if (c.source === 'output') return this.upstream(wf, run, n.id);
+              const f = this.store.resolve(id, c.path.replace(/\{\{name\}\}/g, wf.project.name));
+              return f && fs.statSync(f).isFile() ? fs.readFileSync(f, 'utf8') : '';
+            });
+          }
+          r.status = 'done';
+        }
+        changed = true;
+      }
+    }
+    this.summarize(run, flow);
+    this.publish(run);
+  }
+
+  private summarize(run: RunState, flow: WFNode[]) {
+    const has = (s: NodeRun['status']) => flow.some((n) => run.nodes[n.id]?.status === s);
+    if (has('running')) run.status = 'running';
+    else if (!run.active) return;
+    else if (has('waiting')) run.status = 'waiting';
+    else if (has('failed')) run.status = 'failed';
+    else if (run.paused) run.status = 'paused';
+    else {
+      const ended = flow.some((n) => n.type === 'end' && run.nodes[n.id]?.status === 'done');
+      const open = flow.some((n) => (run.nodes[n.id]?.status ?? 'idle') === 'idle' && n.type !== 'start');
+      const status = ended || !open ? 'completed' : run.only ? 'idle' : 'stopped';
+      Object.assign(run, { active: false, only: undefined, endedAt: now(), status });
+    }
+  }
+
+  private begin(wf: Workflow, run: RunState, n: WFNode, r: NodeRun) {
+    const missing = run.mode === 'live' ? missingFields(wf, n) : [];
+    if (missing.length) { Object.assign(r, { status: 'waiting', waitReason: 'input', missing }); return; }
+    if (run.mode === 'live' && n.data.stageType === 'intent') fs.writeFileSync(path.join(this.store.workspace(wf.id), 'intent.md'), `# Intent\n\n${nodeValues(wf, n).intent}\n`);
+    this.launch(wf, run, n);
+  }
+
+  private launch(wf: Workflow, run: RunState, n: WFNode, reply?: string) {
+    const id = wf.id, key = `${id}/${n.id}`, prev = run.nodes[n.id];
+    const r: NodeRun = (run.nodes[n.id] = { status: 'running', startedAt: now(), sessionId: reply ? prev.sessionId : undefined, costUsd: reply ? prev.costUsd : 0 });
+    if (reply) this.log(id, n.id, 'user', reply);
+    let proc: Running;
+    try {
+      proc = this.runners[run.mode]({
+        wf, node: n, workspace: this.store.workspace(id), upstream: this.upstream(wf, run, n.id), reply, sessionId: r.sessionId,
+        log: (kind, text) => this.log(id, n.id, kind, text),
+        onSession: (s) => { r.sessionId = s; this.publish(run); },
+      });
+    } catch (e) {
+      Object.assign(r, { status: 'failed', endedAt: now(), error: (e as Error).message });
+      this.log(id, n.id, 'error', r.error!);
+      return;
+    }
+    this.procs.set(key, proc);
+    proc.done.then((o) => {
+      if (this.procs.get(key) !== proc) return; // stopped or deleted meanwhile
+      this.procs.delete(key);
+      Object.assign(r, { endedAt: now(), costUsd: (r.costUsd ?? 0) + o.costUsd, result: o.text });
+      const absent = o.status === 'complete' && run.mode === 'live' ? this.store.outputs(wf, n).filter((p) => !this.store.outputReady(id, p)) : [];
+      if (o.status === 'failed') Object.assign(r, { status: 'failed', error: o.error });
+      else if (absent.length) Object.assign(r, { status: 'failed', error: `The agent said it finished, but these files are missing: ${absent.join(', ')}` });
+      else if (o.status === 'question') Object.assign(r, { status: 'waiting', waitReason: 'question' });
+      else if (this.store.get(id)?.nodes.find((x) => x.id === n.id)?.data.approval) Object.assign(r, { status: 'waiting', waitReason: 'approval' });
+      else r.status = 'done';
+      if (r.error) this.log(id, n.id, 'error', r.error);
+      else this.log(id, n.id, 'result', r.status === 'done' ? 'Stage finished' : r.waitReason === 'approval' ? 'Finished. Waiting for approval.' : 'Waiting for your reply');
+      this.tick(id);
+    }).catch((e) => console.error('Stage bookkeeping failed:', e));
+  }
+}
