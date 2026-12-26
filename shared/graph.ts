@@ -1,5 +1,5 @@
 import type { BranchCase, Issue, NodeRun, WFEdge, WFNode, Workflow } from './types.ts';
-import { STAGES, stageDef } from './stages.ts';
+import { STAGES, stageDef, upgradeStage } from './stages.ts';
 
 export const isFlow = (n: WFNode) => n.type !== 'note';
 export const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
@@ -15,6 +15,17 @@ function walk(start: string, next: (id: string) => string[]): Set<string> {
 }
 export const descendants = (edges: WFEdge[], id: string) => walk(id, (x) => edges.filter((e) => e.source === x).map((e) => e.target));
 export const ancestors = (edges: WFEdge[], id: string) => walk(id, (x) => edges.filter((e) => e.target === x).map((e) => e.source));
+
+/** The nearest stage upstream that writes the new code, where a failed verification goes back to. */
+export function builderBefore(wf: Pick<Workflow, 'nodes' | 'edges'>, id: string): WFNode | undefined {
+  const seen = new Set([id]);
+  for (let level = [id]; level.length;) {
+    level = [...new Set(wf.edges.filter((e) => level.includes(e.target)).map((e) => e.source))].filter((x) => !seen.has(x));
+    level.forEach((x) => seen.add(x));
+    const hit = wf.nodes.find((n) => level.includes(n.id) && !n.data.skip && ['codegen', 'secfix'].includes(n.data.stageType ?? ''));
+    if (hit) return hit;
+  }
+}
 
 export function wouldCycle(edges: WFEdge[], source: string, target: string) {
   return source === target || descendants(edges, target).has(source);
@@ -150,6 +161,7 @@ export function normalize(raw: unknown): Workflow {
       outputs: Array.isArray(d.outputs) ? d.outputs.filter((o) => typeof o === 'string') : [],
       values: Object.fromEntries(Object.entries(d.values ?? {}).filter(([, v]) => typeof v === 'string')),
     });
+    if (n.type === 'agent') upgradeStage(data as WFNode['data']);
     if (n.type === 'branch') data.cases = (Array.isArray(d.cases) ? d.cases : []).map((c) => ({
       id: str(c.id), label: str(c.label), source: c.source === 'file' ? 'file' : 'output', path: str(c.path), value: str(c.value),
       op: c.op === 'equals' || c.op === 'not_contains' ? c.op : 'contains',

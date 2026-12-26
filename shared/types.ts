@@ -123,5 +123,46 @@ export interface StageDef {
   needs: string[];
 }
 
+export interface Rule {
+  id: string; title: string; plain: string; category: string; priority: string; confidence: string;
+  given: string; when: string; then: string; source: string; question: string;
+}
+export interface ReviewedRule {
+  id: string; title: string; priority: string;
+  verified: '' | 'yes' | 'no' | 'clarification';
+  clarification: string;
+  /** Rule text the reviewer changed in the sheet. */
+  changes: { column: string; was: string; now: string }[];
+  /** The sheet has no row for this rule. */
+  absent?: boolean;
+}
+export interface SheetCheck { rules: ReviewedRule[]; problems: string[]; counts: { yes: number; no: number; clarification: number; blank: number } }
+export interface Phase { n: number; name: string; command: string; modules: string; scale: string; risk: string }
+export interface VerifyModule {
+  name: string; path: string; verdict: string;
+  checks: { label: string; state: string; detail: string }[];
+  needsPerson: string[];
+  differing: { set: 'cases' | 'fresh'; id: string; reason: string }[];
+}
+export interface DifferenceApproval { module: string; set: 'cases' | 'fresh'; id: string; why: string }
+export interface Signoff { role?: string; conditions?: string }
+export interface ScanReport {
+  unreadable: boolean;
+  tools: { name: string; version: string; ran: boolean; note: string }[];
+  findings: { id: string; severity: string; title: string; cwe: string; location: string; tool: string; fix: string }[];
+}
+/** What a stage's screen shows, read from the workspace by fixed rules. */
+export interface StageView {
+  rules?: Rule[];
+  extracted?: boolean;
+  sheet?: SheetCheck;
+  sheetError?: string;
+  phases?: Phase[];
+  code?: { files: string[]; more: boolean };
+  verification?: { overall: string; generated: string; modules: VerifyModule[] };
+  scan?: ScanReport;
+}
+export interface ToolHealth { docker: boolean; java: string; maven: string }
+
 export interface Issue { level: 'error' | 'warning'; nodeId?: string; message: string }
 export interface Artifact { path: string; size: number; modified: string; declared: boolean }

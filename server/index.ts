@@ -6,13 +6,15 @@ import { normalize, validate } from '../shared/graph.ts';
 import { fromTemplate, uid } from '../shared/stages.ts';
 import type { LogEntry, RunState } from '../shared/types.ts';
 import { claudeRunner, dryRunner } from './agent.ts';
+import { rulesSheet, stageView, withTool } from './results.ts';
+import { SheetError } from './sheet.ts';
 import { Engine, UserError } from './engine.ts';
 import { Store } from './store.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PORT = Number(process.env.PORT ?? 4400);
 const store = new Store(process.env.TOOL_ROOT ?? ROOT);
-const engine = new Engine(store, { live: claudeRunner, dry: dryRunner });
+const engine = new Engine(store, { live: withTool(store, claudeRunner), dry: dryRunner });
 const app = express();
 
 // This server starts agents, so only pages it serves itself may talk to it.
@@ -68,6 +70,33 @@ app.get('/api/workflows/:id/nodes/:node/artifacts', (req, res) => {
   const n = wf.nodes.find((x) => x.id === req.params.node);
   res.json(n ? store.artifacts(wf, n) : []);
 });
+const stage = (req: Request) => {
+  const wf = find(req), n = wf.nodes.find((x) => x.id === req.params.node);
+  if (!n) throw new UserError('This stage no longer exists.');
+  return { wf, n };
+};
+app.get('/api/workflows/:id/nodes/:node/view', async (req, res) => {
+  const { wf, n } = stage(req);
+  res.json(await stageView(store, wf, n, typeof req.query.sheet === 'string' ? req.query.sheet : undefined));
+});
+app.get('/api/workflows/:id/rules-sheet.:format', (req, res) => {
+  const wf = find(req), format = req.params.format === 'csv' ? 'csv' : 'xlsx';
+  const data = rulesSheet(store, wf, format);
+  res.set({ 'Content-Type': format === 'csv' ? 'text/csv; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${wf.project.name}-rules-signoff.${format}"` });
+  res.send(data);
+});
+/** Opens a terminal window that follows this stage's activity. */
+app.post('/api/workflows/:id/nodes/:node/terminal', (req, res) => {
+  const { wf, n } = stage(req);
+  const q = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
+  const command = [process.execPath, path.join(ROOT, 'server/watch.ts'), store.logPath(wf.id, n.id), n.data.title.replace(/[^\p{L}\p{N} _/-]/gu, '')].map(q).join(' ');
+  if (process.platform !== 'darwin') { res.json({ opened: false, command }); return; }
+  const dir = path.join(store.root, 'data/terminal');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${n.id}.command`);
+  fs.writeFileSync(file, `#!/bin/sh\nclear\nexec ${command}\n`, { mode: 0o755 });
+  execFile('open', ['-a', 'Terminal', file], { timeout: 10_000 }, (err) => res.json({ opened: !err, command }));
+});
 app.post('/api/workflows/:id/upload', express.raw({ type: 'application/octet-stream', limit: '50mb' }), (req, res) => {
   const wf = find(req);
   const name = path.basename(String(req.query.name ?? '')).replace(/[^\w.-]+/g, '_').replace(/^\.+/, '');
@@ -109,6 +138,12 @@ app.get('/api/health', (_q, res) => {
     res.json({ claude: true, plugin: out.includes('code-modernization') });
   });
 });
+/** What the scan and build stages rely on, on this computer. */
+app.get('/api/tools', async (_q, res) => {
+  const ask = (cmd: string, args: string[]) => new Promise<string>((ok) => execFile(cmd, args, { timeout: 8000 }, (err, out, errOut) => ok(err ? '' : `${out}${errOut}`.split('\n')[0].trim())));
+  const [docker, java, maven] = await Promise.all([ask('docker', ['info', '--format', '{{.ServerVersion}}']), ask('java', ['-version']), ask('mvn', ['-v'])]);
+  res.json({ docker: !!docker, java, maven: maven.replace(/\x1b\[[\d;]*m/g, '') });
+});
 app.get('/api/workflows/:id/events', (req, res) => {
   const { id } = find(req);
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
@@ -128,14 +163,14 @@ app.get('/files/:id/*path', (req, res) => {
   const file = /^(analysis|modernized|inputs|intent\.md)(\/|$)/.test(rel) ? store.resolve(String(req.params.id), rel) : undefined;
   if (!file || !fs.statSync(file).isFile()) { res.status(404).send('Not found'); return; }
   res.set({ 'Content-Security-Policy': 'sandbox allow-scripts allow-popups allow-downloads', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
-  if (/\.(md|json|csv|txt|mmd|patch|ya?ml)$/i.test(file)) res.type('text/plain; charset=utf-8');
+  if (/^modernized\//.test(rel) || /\.(md|json|csv|txt|mmd|patch|ya?ml)$/i.test(file)) res.type('text/plain; charset=utf-8');
   const root = fs.realpathSync(store.workspace(String(req.params.id)));
   res.sendFile(path.relative(root, file), { root, dotfiles: 'deny' });
 });
 
 app.use(express.static(path.join(ROOT, 'dist')));
 app.use((err: Error, _q: Request, res: Response, _n: NextFunction) => {
-  if (!(err instanceof UserError)) console.error(err);
+  if (!(err instanceof UserError || err instanceof SheetError)) console.error(err);
   res.status(400).json({ error: err.message });
 });
 

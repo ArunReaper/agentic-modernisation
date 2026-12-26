@@ -43,17 +43,17 @@ export class Store {
   }
   saveRun(run: RunState) { this.write(this.file('runs', run.workflowId), run); }
 
-  private logFile(id: string, node: string) {
+  logPath(id: string, node: string) {
     if (!ID_RE.test(id) || !ID_RE.test(node)) throw new Error('Bad id.');
     return path.join(this.root, 'data/logs', id, `${node}.jsonl`);
   }
   log(id: string, node: string, entry: LogEntry) {
-    const f = this.logFile(id, node);
+    const f = this.logPath(id, node);
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.appendFileSync(f, JSON.stringify(entry) + '\n');
   }
   readLog(id: string, node: string): LogEntry[] {
-    const f = this.logFile(id, node);
+    const f = this.logPath(id, node);
     return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).slice(-2000).map((l) => JSON.parse(l)) : [];
   }
   clearLogs(id: string) { fs.rmSync(path.join(this.root, 'data/logs', id), { recursive: true, force: true }); }

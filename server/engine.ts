@@ -1,9 +1,10 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { LogEntry, NodeRun, RunState, WFNode, Workflow } from '../shared/types.ts';
-import { ancestors, descendants, edgeTaken, isFlow, missingFields, NAME_RE, nodeValues, pickBranch, resolved, validate } from '../shared/graph.ts';
+import type { DifferenceApproval, LogEntry, NodeRun, RunState, Signoff, WFNode, Workflow } from '../shared/types.ts';
+import { ancestors, builderBefore, descendants, edgeTaken, isFlow, missingFields, NAME_RE, nodeValues, pickBranch, resolved, validate } from '../shared/graph.ts';
 import type { Running, Runner } from './agent.ts';
+import { approveDifferences, signVerification } from './results.ts';
 import type { Store } from './store.ts';
 
 export class UserError extends Error {}
@@ -14,8 +15,13 @@ export type Action =
   | { type: 'pause' | 'resume' | 'stop' | 'reset' }
   | { type: 'runFrom' | 'runOnly'; nodeId: string; mode: 'live' | 'dry' }
   | { type: 'retry' | 'submit' | 'stopNode'; nodeId: string }
-  | { type: 'approve'; nodeId: string; by: string }
+  | { type: 'approve'; nodeId: string; by: string; signoff?: Signoff }
+  | { type: 'approveDifferences'; nodeId: string; by: string; items: DifferenceApproval[] }
+  | { type: 'sendBack'; nodeId: string; text: string }
   | { type: 'reply'; nodeId: string; text: string };
+
+/** Problems with what the person asked for are theirs to read, not server errors. */
+function asked(f: () => void) { try { f(); } catch (e) { throw new UserError((e as Error).message); } }
 
 /** Schedules stages along the graph. Emits 'run' (RunState) and 'log' (workflowId, nodeId, LogEntry). */
 export class Engine extends EventEmitter {
@@ -129,10 +135,34 @@ export class Engine extends EventEmitter {
       case 'approve':
         if (nr!.status !== 'waiting' || nr!.waitReason !== 'approval') throw new UserError('This stage is not waiting for approval.');
         if (!a.by.trim()) throw new UserError('Enter the name of the person approving.');
+        if (run.mode === 'live' && node!.data.stageType === 'verify') asked(() => signVerification(this.store, wf, a.by.trim(), a.signoff ?? {}));
         Object.assign(nr!, { status: 'done', waitReason: undefined, approvedBy: a.by.trim(), approvedAt: now(), endedAt: now() });
         run.active = true;
         this.log(id, node!.id, 'user', `Approved by ${a.by.trim()}`);
         break;
+      case 'approveDifferences':
+        if (this.busy(id)) throw new UserError('A stage is still running. Stop it first.');
+        if (!a.by?.trim()) throw new UserError('Enter the name of the person approving.');
+        if (run.mode !== 'live') throw new UserError('The last run was a dry run. Run this stage for real first.');
+        this.checkLive(wf);
+        asked(() => approveDifferences(this.store, wf, a.by.trim(), a.items ?? []));
+        this.log(id, node!.id, 'user', `${a.by.trim()} approved ${a.items.length} difference(s): ${a.items.map((i) => `${i.module} ${i.id}`).join(', ')}. Checking again.`);
+        for (const x of descendants(wf.edges, node!.id)) run.nodes[x] = { status: 'idle' };
+        run.nodes[node!.id] = { status: 'idle', forced: true };
+        Object.assign(run, { active: true, paused: false, only: undefined });
+        break;
+      case 'sendBack': {
+        if (this.busy(id)) throw new UserError('A stage is still running. Stop it first.');
+        if (!a.text?.trim()) throw new UserError('Say what has to be fixed.');
+        const to = builderBefore(wf, node!.id);
+        if (!to) throw new UserError('There is no Code-Generation or Security-Fix stage before this one.');
+        if (!run.nodes[to.id]?.sessionId) throw new UserError(`${to.data.title} has not run in this workflow yet. Open it and run it from there.`);
+        this.checkLive(wf);
+        for (const x of descendants(wf.edges, to.id)) run.nodes[x] = { status: 'idle' };
+        Object.assign(run, { active: true, paused: false, only: undefined });
+        this.launch(wf, run, to, a.text.trim());
+        break;
+      }
       case 'reply':
         if (nr!.status === 'running') throw new UserError('Wait for the agent to finish its turn.');
         if (!nr!.sessionId) throw new UserError('This stage has no agent session to reply to.');

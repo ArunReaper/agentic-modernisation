@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, ExternalLink, FastForward, Play, RotateCcw, Send, Square, StepForward, Trash2 } from 'lucide-react';
+import { Check, Copy, ExternalLink, FastForward, Maximize2, Play, RotateCcw, Send, Square, StepForward, Trash2 } from 'lucide-react';
 import type { Artifact, BranchCase, NodeData, NodeRun, WFNode } from '../../shared/types.ts';
 import { missingFields, validate } from '../../shared/graph.ts';
 import { MODELS, stageDef, uid } from '../../shared/stages.ts';
 import { api } from '../api.ts';
 import { act, attempt, duplicate, loadLog, patch, patchProject, remove, rename, select, toast, toggleSkip, useStore } from '../store.ts';
+import { openStage } from '../stages/StageScreen.tsx';
 import { Pill } from './Canvas.tsx';
 import { FieldInput, StageForm } from './StageForm.tsx';
 import { iconOf, StageIcon } from './icons.tsx';
@@ -76,6 +77,7 @@ function AgentPanel({ node }: { node: WFNode }) {
       <header className="insp-head">
         <h2><StageIcon name={iconOf(node)} size={17} /><span>{node.data.title}</span><Pill run={run} skip={node.data.skip} /></h2>
         <p className="muted">{stageDef(node.data.stageType)?.info ?? node.data.description}</p>
+        <button className="primary" onClick={() => openStage(node.id)}><Maximize2 size={13} />Open stage</button>
         <div className="row">
           {busy ? <button onClick={() => act({ type: 'stopNode', nodeId: node.id })}><Square size={13} />Stop</button> : <>
             <button onClick={() => act({ type: 'runOnly', nodeId: node.id, mode: 'live' })} disabled={node.data.skip} title="Run just this stage"><Play size={13} />Run only this</button>
@@ -97,7 +99,7 @@ function AgentPanel({ node }: { node: WFNode }) {
   );
 }
 
-function Banner({ node, run, dry }: { node: WFNode; run: NodeRun; dry: boolean }) {
+export function Banner({ node, run, dry, onScreen }: { node: WFNode; run: NodeRun; dry: boolean; onScreen?: boolean }) {
   const wf = useStore((s) => s.wf)!;
   const [by, setBy] = useState('');
   const id = node.id;
@@ -107,6 +109,7 @@ function Banner({ node, run, dry }: { node: WFNode; run: NodeRun; dry: boolean }
     return <div className="banner"><b>{left.length ? 'Fill in the setup to go on' : 'Ready to go on'}</b>{left.length > 0 && <p>Still needed: {left.join(', ')}</p>}<button className="primary" disabled={left.length > 0} onClick={() => act({ type: 'submit', nodeId: id })}>Continue</button></div>;
   }
   if (run.waitReason === 'question') return <div className="banner"><b>The agent needs your reply</b><p>Read its last message under Activity and answer there.</p></div>;
+  if (run.waitReason === 'approval' && !dry && node.data.stageType === 'verify') return <div className="banner"><b>Review the verdicts, then sign off</b>{onScreen ? <p>The choices are below the verdicts.</p> : <button onClick={() => openStage(id)}>Open the verdicts</button>}</div>;
   if (run.waitReason === 'approval') return (
     <form className="banner" onSubmit={(e) => { e.preventDefault(); void act({ type: 'approve', nodeId: id, by }); }}>
       <b>Review the results, then approve</b>
@@ -145,7 +148,7 @@ function Setup({ node }: { node: WFNode }) {
   );
 }
 
-function Activity({ node, run }: { node: WFNode; run?: NodeRun }) {
+export function Activity({ node, run }: { node: WFNode; run?: NodeRun }) {
   const log = useStore((s) => s.logs[node.id]);
   const wf = useStore((s) => s.wf)!;
   const [text, setText] = useState('');
@@ -175,7 +178,7 @@ function Activity({ node, run }: { node: WFNode; run?: NodeRun }) {
   );
 }
 
-function Results({ node, run }: { node: WFNode; run?: NodeRun }) {
+export function Results({ node, run, listOnly }: { node: WFNode; run?: NodeRun; listOnly?: boolean }) {
   const wf = useStore((s) => s.wf)!;
   const [files, setFiles] = useState<Artifact[]>();
   const [pick, setPick] = useState<string>();
@@ -192,7 +195,7 @@ function Results({ node, run }: { node: WFNode; run?: NodeRun }) {
   return (
     <div className="body">
       {run && (run.costUsd || run.startedAt) && <p className="muted">{run.startedAt && `Started ${new Date(run.startedAt).toLocaleString()}`}{!!run.costUsd && ` · about $${run.costUsd.toFixed(2)} at API prices`}</p>}
-      {shown && <iframe title={`Preview of ${shown.path}`} sandbox="allow-scripts allow-popups" src={`${api.fileUrl(wf.id, shown.path)}?v=${encodeURIComponent(shown.modified)}`} />}
+      {shown && (!listOnly || pick) && <iframe title={`Preview of ${shown.path}`} sandbox="allow-scripts allow-popups" src={`${api.fileUrl(wf.id, shown.path)}?v=${encodeURIComponent(shown.modified)}`} />}
       {files && !files.length && <p className="muted">No files yet. They appear here once the stage has run.</p>}
       {files && list('From this stage', files.filter((f) => f.declared))}
       {files && list('Other results in the workspace', files.filter((f) => !f.declared))}

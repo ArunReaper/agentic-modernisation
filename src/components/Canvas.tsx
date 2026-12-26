@@ -8,6 +8,7 @@ import type { NodeData, NodeKind, NodeRun } from '../../shared/types.ts';
 import { edgeTaken } from '../../shared/graph.ts';
 import { STAGES } from '../../shared/stages.ts';
 import { addNode, connect, disconnect, duplicate, move, moveStart, patch, reconnect, remove, select, toggleSkip, useStore } from '../store.ts';
+import { openStage } from '../stages/StageScreen.tsx';
 import { iconOf, StageIcon } from './icons.tsx';
 
 type RFNode = Node<NodeData>;
@@ -158,7 +159,7 @@ export function Canvas() {
       onNodeDragStart={moveStart} onSelectionDragStart={moveStart}
       onConnect={(c) => connect(c.source, c.target, c.sourceHandle)}
       onReconnect={(old, c) => reconnect(old.id, c.source, c.target, c.sourceHandle)}
-      onNodeDoubleClick={(_, n) => { if (n.type === 'note') { const t = prompt('Note', String(n.data.description)); if (t !== null) patch(n.id, { description: t }); } }}
+      onNodeDoubleClick={(_, n) => { if (n.type === 'agent') openStage(n.id); else if (n.type === 'note') { const t = prompt('Note', String(n.data.description)); if (t !== null) patch(n.id, { description: t }); } }}
       onDragOver={(e) => { if (e.dataTransfer.types.includes(DND)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
       onDrop={onDrop}
       onBeforeDelete={async ({ nodes: ns, edges: es }) => {
@@ -166,7 +167,7 @@ export function Canvas() {
         if (ns.length) remove(ns.map((n) => n.id)); else if (es.length) disconnect(es.map((e) => e.id));
         return false;
       }}
-      deleteKeyCode={['Backspace', 'Delete']} multiSelectionKeyCode={['Meta', 'Shift']} minZoom={0.15} maxZoom={2}
+      deleteKeyCode={['Backspace', 'Delete']} multiSelectionKeyCode={['Meta', 'Shift']} minZoom={0.15} maxZoom={2} zoomOnDoubleClick={false}
     >
       <Background variant={BackgroundVariant.Dots} gap={18} size={1.4} color="#d5dae1" />
       <Controls showInteractive={false} position="bottom-left" />

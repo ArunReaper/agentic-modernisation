@@ -54,7 +54,7 @@ export const STAGES: StageDef[] = [
     type: 'rules', title: 'Rules-Extraction', icon: 'list', description: 'Business rules for client sign-off',
     info: 'Extracts the business rules into an Excel or CSV sheet with Verified and Clarification columns for client sign-off.',
     command: `${P}modernize-extract-rules {{name}} --depth {{depth}}`,
-    instructions: `After the command has written BUSINESS_RULES.md, also write the sign-off sheet ${A}/rules-signoff.{{format}} with one row per rule and these columns in this order: Rule ID, Title, Priority, Confidence, Given, When, Then, Source (file:line), Verified, Clarification. Leave Verified and Clarification empty. Verified accepts yes / no / clarification (for xlsx, add a drop-down validation). Escape any cell that starts with =, +, - or @ so it is stored as text. Check that the row count equals the number of rule cards and state both numbers.`,
+    instructions: 'Stop once the command has written BUSINESS_RULES.md. Keep its rule cards exactly in the format the command prescribes: when you finish, the workflow tool builds the sign-off sheet from them and checks that every card is in it. Do not write a spreadsheet yourself.',
     outputs: [`${A}/BUSINESS_RULES.md`, `${A}/rules-signoff.{{format}}`], approval: false, needs: ['assess'],
     fields: [
       { key: 'format', label: 'Rules sheet format', type: 'select', required: true, options: [{ value: 'xlsx', label: 'Excel (.xlsx)' }, { value: 'csv', label: 'CSV' }] },
@@ -65,7 +65,7 @@ export const STAGES: StageDef[] = [
     type: 'rules-submit', title: 'Rules-Submission', icon: 'upload', description: 'Upload the signed-off rules sheet',
     info: 'You upload the sheet the client signed off. The answers are recorded so the plan and the build honour them.',
     command: `Record the signed-off business rules for the system "{{name}}" from the sheet {{sheet}}.`,
-    instructions: `Read the sheet and compare it by Rule ID with ${A}/BUSINESS_RULES.md. Merge the answers into ${A}/RULE_REVIEWS.json in exactly this shape: {"system":"{{name}}","version":1,"reviews":{"RULE-004":{"verdict":"confirmed","at":"<ISO time>","title":"<rule title>","note":"<their words>"}}}. Map Verified yes to "confirmed", no to "wrong", clarification to "discuss"; put the Clarification text in note, word for word. If a person changed a rule's own text, record the change in note. Then write ${A}/RULE_REVIEWS.md: a short paragraph and a table Rule | Verdict | When | Title | Note sorted by rule number. Never edit BUSINESS_RULES.md. Never guess: rules with a blank or unknown Verified value stay unreviewed. If there are any blank, unknown, missing or extra rule IDs, list them and end with NEEDS_INPUT asking how to proceed.`,
+    instructions: `The workflow tool has already read the sheet, checked it against BUSINESS_RULES.md and written ${A}/RULE_REVIEWS.json and ${A}/RULE_REVIEWS.md; its counts are below. Do not change those files or BUSINESS_RULES.md. Your task is to judge whether the answers can be built on. Read every note in RULE_REVIEWS.json next to its rule card. End with NEEDS_INPUT if any rule has no answer, if a rule marked wrong or discuss does not say what is right, or if two answers contradict each other: list each such rule ID with one precise question, P0 rules first, and ask whether to go on without them. Otherwise end with COMPLETE and a short summary. If the person then answers in this conversation, record nothing: list what they should change in the sheet and submit again, unless they choose to go on as it is.`,
     outputs: [`${A}/RULE_REVIEWS.json`, `${A}/RULE_REVIEWS.md`], approval: false, needs: ['rules'],
     fields: [{ key: 'sheet', label: 'Signed-off rules sheet', type: 'file', accept: '.xlsx,.csv', required: true }],
   },
@@ -99,15 +99,15 @@ export const STAGES: StageDef[] = [
     type: 'sast', title: 'SAST Report', icon: 'bug', description: 'Static security scan of the new code',
     info: 'Runs SpotBugs + Find Security Bugs, SonarQube Community Build, Semgrep CE and OWASP Dependency-Check, then consolidates the findings.',
     command: 'Run a static security scan (SAST) of the modernised code of "{{name}}" in modernized/ and write one consolidated report.',
-    instructions: `Use these tools: SpotBugs with the Find Security Bugs plugin, SonarQube Community Build with the SpotBugs plugin, Semgrep CE, and OWASP Dependency-Check. Prefer their official Docker images or build plugins run from the command line; do not add them to the project's build files. Do not install software on the host: if a tool cannot run, say so. Keep every raw result in ${A}/security/sast/. Then write ${A}/security/SAST_REPORT.html (self-contained, no external resources, all finding text HTML-escaped) and ${A}/security/SAST_REPORT.md with: a table of each tool, its version and whether it ran; findings merged across tools with ID, severity, CWE, file:line, tool and suggested fix; and totals by severity. Report only findings present in a raw tool result. Never present a tool that did not run as clean. Change no source code. Stop any container you started. If no tool could run, end with FAILED.`,
-    outputs: [`${A}/security/SAST_REPORT.html`, `${A}/security/SAST_REPORT.md`], approval: false, fields: [], needs: ['codegen'],
+    instructions: `Use these tools: SpotBugs with the Find Security Bugs plugin, SonarQube Community Build with the SpotBugs plugin, Semgrep CE, and OWASP Dependency-Check. Prefer their official Docker images or build plugins run from the command line; do not add them to the project's build files. Do not install software on the host: if a tool cannot run, say so. Keep every raw result in ${A}/security/sast/. Then write ${A}/security/SAST_REPORT.json in exactly this shape: {"tools":[{"name":"","version":"","ran":true,"note":"why it did not run, or empty"}],"findings":[{"id":"SAST-001","severity":"critical|high|medium|low|info","title":"","cwe":"CWE-79","location":"file:line","tool":"","fix":""}]}. List every tool asked for, also those that did not run. From that same data write ${A}/security/SAST_REPORT.html (self-contained, no external resources, all finding text HTML-escaped) and ${A}/security/SAST_REPORT.md with: a table of each tool, its version and whether it ran; findings merged across tools with ID, severity, CWE, file:line, tool and suggested fix; and totals by severity. Report only findings present in a raw tool result. Never present a tool that did not run as clean. Change no source code. Stop any container you started. If no tool could run, end with FAILED.`,
+    outputs: [`${A}/security/SAST_REPORT.html`, `${A}/security/SAST_REPORT.json`, `${A}/security/SAST_REPORT.md`], approval: false, fields: [], needs: ['codegen'],
   },
   {
     type: 'dast', title: 'DAST Scan', icon: 'radar', description: 'OWASP ZAP against the running app',
     info: 'Runs OWASP ZAP against a running test instance and writes a consolidated report.',
     command: 'Run a dynamic security scan (DAST) of "{{name}}" with OWASP ZAP against {{url}} and write one consolidated report.',
-    instructions: `Scan mode: {{mode}}. Scan only that exact host and port. First check that it answers; if it does not, end with NEEDS_INPUT. If it is not a localhost or private-network address, end with NEEDS_INPUT and ask the person to confirm they are authorised to scan it. Use the official OWASP ZAP Docker image (from a container, localhost is host.docker.internal). Keep raw results in ${A}/security/dast/. Then write ${A}/security/DAST_REPORT.html (self-contained, no external resources, all finding text HTML-escaped) and ${A}/security/DAST_REPORT.md with ID, severity, CWE, URL, evidence and suggested fix, plus totals by severity. Report only findings ZAP produced. Stop any container you started. If ZAP could not run, end with FAILED.`,
-    outputs: [`${A}/security/DAST_REPORT.html`, `${A}/security/DAST_REPORT.md`], approval: false, needs: ['codegen'],
+    instructions: `Scan mode: {{mode}}. Scan only that exact host and port. First check that it answers; if it does not, end with NEEDS_INPUT. If it is not a localhost or private-network address, end with NEEDS_INPUT and ask the person to confirm they are authorised to scan it. Use the official OWASP ZAP Docker image (from a container, localhost is host.docker.internal). Keep raw results in ${A}/security/dast/. Then write ${A}/security/DAST_REPORT.json in exactly this shape: {"tools":[{"name":"","version":"","ran":true,"note":"why it did not run, or empty"}],"findings":[{"id":"DAST-001","severity":"critical|high|medium|low|info","title":"","cwe":"CWE-79","location":"URL","tool":"","fix":""}]}. List every tool asked for, also those that did not run. From that same data write ${A}/security/DAST_REPORT.html (self-contained, no external resources, all finding text HTML-escaped) and ${A}/security/DAST_REPORT.md with ID, severity, CWE, URL, evidence and suggested fix, plus totals by severity. Report only findings ZAP produced. Stop any container you started. If ZAP could not run, end with FAILED.`,
+    outputs: [`${A}/security/DAST_REPORT.html`, `${A}/security/DAST_REPORT.json`, `${A}/security/DAST_REPORT.md`], approval: false, needs: ['codegen'],
     fields: [
       { key: 'url', label: 'Test instance URL', type: 'text', required: true, placeholder: 'http://localhost:8080', help: 'A test instance you own, never production.' },
       { key: 'mode', label: 'Scan mode', type: 'select', required: true, options: [{ value: 'baseline (passive only)', label: 'Baseline: passive only' }, { value: 'full (active attacks)', label: 'Full: sends active attacks' }] },
@@ -139,6 +139,18 @@ export const FILE_DEFAULTS: Record<string, string> = {
   sast: `${A}/security/SAST_REPORT.md`,
   dast: `${A}/security/DAST_REPORT.md`,
 };
+
+/** Fingerprints of earlier default settings. A stage still on one of them moves to the current defaults; edited stages are left alone. */
+const RETIRED: Record<string, string[]> = { rules: ['80ilyv'], 'rules-submit': ['1kkfhm4'], sast: ['10huwm0'], dast: ['1o3v1po'] };
+export function fingerprint(d: Pick<NodeData, 'command' | 'instructions' | 'outputs'>) {
+  let h = 5381;
+  for (const c of JSON.stringify([d.command, d.instructions, d.outputs])) h = (Math.imul(h, 33) ^ c.codePointAt(0)!) >>> 0;
+  return h.toString(36);
+}
+export function upgradeStage(d: NodeData) {
+  const def = byType.get(d.stageType ?? '');
+  if (def && RETIRED[def.type]?.includes(fingerprint(d))) Object.assign(d, { command: def.command, instructions: def.instructions, outputs: [...def.outputs] });
+}
 
 const byType = new Map(STAGES.map((s) => [s.type, s]));
 export const stageDef = (type?: string) => (type ? byType.get(type) : undefined);

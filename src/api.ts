@@ -1,4 +1,4 @@
-import type { Artifact, Issue, LogEntry, RunState, Workflow } from '../shared/types.ts';
+import type { Artifact, Issue, LogEntry, RunState, StageView, ToolHealth, Workflow } from '../shared/types.ts';
 import type { Action } from '../server/engine.ts';
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -28,6 +28,11 @@ export const api = {
   artifacts: (id: string, node: string) => call<Artifact[]>('GET', `${w(id)}/nodes/${node}/artifacts`),
   upload: (id: string, f: File) => call<{ path: string }>('POST', `${w(id)}/upload?name=${encodeURIComponent(f.name)}`, new Blob([f])),
   checkSource: (source: string) => call<{ ok: boolean; warnings: string[] }>('POST', '/api/check-source', { source }),
+  view: (id: string, node: string, sheet = '') => call<StageView>('GET', `${w(id)}/nodes/${node}/view${sheet && `?sheet=${encodeURIComponent(sheet)}`}`),
+  terminal: (id: string, node: string) => call<{ opened: boolean; command: string }>('POST', `${w(id)}/nodes/${node}/terminal`),
+  tools: () => call<ToolHealth>('GET', '/api/tools'),
+  sheetUrl: (id: string, format: string) => `${w(id)}/rules-sheet.${format}`,
+  text: async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error('This file could not be opened.'); return r.text(); },
   health: () => call<{ claude: boolean; plugin: boolean | null }>('GET', '/api/health'),
   fileUrl: (id: string, path: string) => `/files/${id}/${path.split('/').map(encodeURIComponent).join('/')}`,
 };

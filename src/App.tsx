@@ -8,12 +8,15 @@ import { act, attempt, addNode, boot, copy, createWorkflow, deleteWorkflow, flus
 import { Canvas, DND } from './components/Canvas.tsx';
 import { Inspector } from './components/Inspector.tsx';
 import { StageIcon } from './components/icons.tsx';
+import { StageScreen, useOpenStage } from './stages/StageScreen.tsx';
 
 export function App() {
   const wf = useStore((s) => s.wf);
   const note = useStore((s) => s.toast);
   const [error, setError] = useState('');
   const [info, setInfo] = useState(false);
+  const openId = useOpenStage();
+  const stage = wf?.nodes.find((n) => n.id === openId && n.type === 'agent');
   useEffect(() => { boot().catch((e) => setError(e.message)); }, []);
   // Sanitizing comes before anything else, so say it first.
   const id = wf?.id;
@@ -21,7 +24,7 @@ export function App() {
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (!(e.metaKey || e.ctrlKey) || t.closest('input, textarea, select, dialog')) return;
+      if (!(e.metaKey || e.ctrlKey) || t.closest('input, textarea, select, dialog, .screen')) return;
       const k = e.key.toLowerCase();
       if (k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
       else if (k === 'y') { e.preventDefault(); redo(); }
@@ -37,7 +40,7 @@ export function App() {
     <ReactFlowProvider>
       <div className="app">
         <TopBar openInfo={() => setInfo(true)} />
-        <main><Palette /><div className="canvas"><Canvas /></div><Inspector openInfo={() => setInfo(true)} /></main>
+        {stage ? <StageScreen key={stage.id} node={stage} /> : <main><Palette /><div className="canvas"><Canvas /></div><Inspector openInfo={() => setInfo(true)} /></main>}
       </div>
       {info && <InfoDialog close={() => setInfo(false)} />}
       {note && <div className={`toast ${note.bad ? 'bad' : ''}`} role={note.bad ? 'alert' : 'status'}>{note.text}</div>}

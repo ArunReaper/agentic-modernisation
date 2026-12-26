@@ -6,12 +6,15 @@ import { FILE_DEFAULTS, stageDef } from '../../shared/stages.ts';
 import { api } from '../api.ts';
 import { attempt, patch, patchProject, useStore } from '../store.ts';
 
+/** Stores a field where it belongs: on the project or on the stage. */
+export const useSetField = (node: WFNode) => (f: Field, v: string) => (f.project ? patchProject({ [f.project]: v }) : patch(node.id, { values: { ...node.data.values, [f.key]: v } }));
+
 export function StageForm({ node }: { node: WFNode }) {
   const wf = useStore((s) => s.wf)!;
   const missing = useStore((s) => s.run?.nodes[node.id]?.missing);
   const fields = stageDef(node.data.stageType)?.fields ?? [];
   const values = nodeValues(wf, node);
-  const set = (f: Field, v: string) => (f.project ? patchProject({ [f.project]: v }) : patch(node.id, { values: { ...node.data.values, [f.key]: v } }));
+  const set = useSetField(node);
   return (
     <>
       {fields.map((f) => (

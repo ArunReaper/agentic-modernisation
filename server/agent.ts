@@ -15,6 +15,8 @@ export interface AgentJob {
   /** A person's reply; continues `sessionId` instead of starting fresh. */
   reply?: string;
   sessionId?: string;
+  /** What the tool itself established before the agent started. */
+  facts?: string;
   log: (kind: LogEntry['kind'], text: string) => void;
   onSession: (id: string) => void;
 }
@@ -22,7 +24,7 @@ export interface Outcome { status: 'complete' | 'question' | 'failed'; text: str
 export interface Running { done: Promise<Outcome>; kill: () => void }
 export type Runner = (job: AgentJob) => Running;
 
-export function systemPrompt({ wf, node, upstream }: AgentJob): string {
+export function systemPrompt({ wf, node, upstream, facts }: AgentJob): string {
   const v = nodeValues(wf, node);
   const answers = (stageDef(node.data.stageType)?.fields ?? []).filter((f) => v[f.key]?.trim()).map((f) => `### ${f.label}\n${v[f.key]}`).join('\n\n');
   return [
@@ -35,6 +37,7 @@ STAGE_STATUS: FAILED        (the stage cannot be finished; put the reason just a
 Wherever your instructions tell you to stop for a person or to wait for approval, use NEEDS_INPUT. Never approve on a person's behalf.`,
     answers && `## Answers from the person\n\n${answers}`,
     node.data.instructions?.trim() && `## Instructions for this stage\n\n${fill(node.data.instructions, v)}`,
+    facts && `## Established by the tool before you started\n\n${facts}`,
     upstream && `## Final message of the previous stage (for context only)\n\n${upstream.slice(0, 6000)}`,
   ].filter(Boolean).join('\n\n');
 }
