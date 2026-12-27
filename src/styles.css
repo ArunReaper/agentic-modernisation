@@ -211,7 +211,7 @@ td details { border: 0; padding: 0; } td summary { font-weight: 500; }
 .notice { padding: 10px 13px; border-radius: 8px; background: #fdf3e4; overflow-wrap: anywhere; } .notice.bad { background: #fcebea; } .notice.good { background: #e6f5ec; }
 .notice ul { margin: 4px 0 0 17px; list-style: disc; } .notice button { margin-top: 8px; }
 .phases { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
-.phases li { padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; } .phases span { display: block; } .phases p { margin: 5px 0; overflow-wrap: anywhere; } .phases small { color: var(--muted); }
+.phases li { padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; } .phases span { display: block; } .phases p { margin: 5px 0; overflow-wrap: anywhere; } .phases small { color: var(--muted); } .phases .pill { font-style: normal; } .phases .row { margin-top: 6px; gap: 2px 12px; flex-wrap: wrap; } .phases .row > * { white-space: nowrap; }
 .code { display: grid; grid-template-columns: 270px minmax(0, 1fr); height: 480px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .code nav { overflow: auto; padding: 9px 10px; border-right: 1px solid var(--line); } .code nav ul ul { padding-left: 13px; } .code nav li { padding: 1px 0; }
 .code nav details { border: 0; padding: 0; } .code nav details > :not(summary) { margin: 0; } .code nav summary { font-weight: 500; }

@@ -36,6 +36,7 @@ export class Store {
     fs.rmSync(this.file('workflows', id), { force: true });
     fs.rmSync(this.file('runs', id), { force: true });
     fs.rmSync(path.join(this.root, 'data/logs', id), { recursive: true, force: true });
+    fs.rmSync(this.checkpointDir(id), { recursive: true, force: true });
   }
   getRun(id: string): RunState | undefined {
     const f = this.file('runs', id);
@@ -58,6 +59,10 @@ export class Store {
   }
   clearLogs(id: string) { fs.rmSync(path.join(this.root, 'data/logs', id), { recursive: true, force: true }); }
 
+  checkpointDir(id: string) {
+    if (!ID_RE.test(id)) throw new Error('Bad workflow id.');
+    return path.join(this.root, 'data/checkpoints', `${id}.git`);
+  }
   workspace(id: string) {
     if (!ID_RE.test(id)) throw new Error('Bad workflow id.');
     return path.join(this.root, 'workspaces', id);
@@ -97,7 +102,7 @@ export class Store {
     if (!fs.existsSync(ws)) return [];
     const declared = this.outputs(wf, n);
     const extra: string[] = [];
-    for (const dir of [`analysis/${wf.project.name}`, `analysis/${wf.project.name}/security`]) {
+    for (const dir of [`analysis/${wf.project.name}`, `analysis/${wf.project.name}/build`, `analysis/${wf.project.name}/security`]) {
       const full = this.resolve(wf.id, dir);
       if (full && wf.project.name) for (const e of fs.readdirSync(full, { withFileTypes: true }))
         if (e.isFile() && !/^\.|SECRETS|\.local\./i.test(e.name)) extra.push(`${dir}/${e.name}`);

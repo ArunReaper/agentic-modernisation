@@ -91,6 +91,13 @@ export const deleteWorkflow = () => attempt(async () => {
 });
 export const act = (a: Action) => attempt(async () => { await flush(); const id = get().wf!.id; const run = await api.act(id, a); if (get().wf?.id === id) set({ run }); });
 
+/** Runs a stage from its beginning. For a build that has finished phases this repeats them, so ask first. */
+export function runStage(id: string, type: 'runOnly' | 'runFrom') {
+  const built = get().run?.nodes[id]?.phases?.filter((p) => p.commit).length;
+  if (built && !confirm(`This plans the build again and starts at its first phase, although ${built} ${built === 1 ? 'phase is' : 'phases are'} already built. The files stay. To go on instead, use the buttons above the progress list. Start from the beginning?`)) return;
+  void act({ type, nodeId: id, mode: 'live' });
+}
+
 // ---- editing with undo ----------------------------------------------------
 const snap = (w: Workflow): Graph => ({ nodes: w.nodes, edges: w.edges, autoArrange: w.autoArrange, name: w.name, project: w.project });
 /** Undo and redo can take away a selected stage. */

@@ -4,7 +4,7 @@ import type { Artifact, StageView, WFNode, Workflow } from '../../shared/types.t
 import { ancestors, nodeValues } from '../../shared/graph.ts';
 import { stageDef } from '../../shared/stages.ts';
 import { api } from '../api.ts';
-import { act, attempt, select, useStore } from '../store.ts';
+import { act, attempt, runStage, select, useStore } from '../store.ts';
 import { Pill } from '../components/Canvas.tsx';
 import { Activity, Banner, Results } from '../components/Inspector.tsx';
 import { iconOf, StageIcon } from '../components/icons.tsx';
@@ -53,8 +53,8 @@ export function StageScreen({ node }: { node: WFNode }) {
           <h2><StageIcon name={iconOf(node)} size={20} />{node.data.title}<Pill run={run} skip={node.data.skip} /></h2>
           <div className="row">
             {busy ? <button onClick={() => act({ type: 'stopNode', nodeId: node.id })}><Square size={13} />Stop</button> : <>
-              <button disabled={node.data.skip} title="Run just this stage" onClick={() => act({ type: 'runOnly', nodeId: node.id, mode: 'live' })}><Play size={13} />Run only this</button>
-              <button disabled={node.data.skip} title="Run this stage again and everything after it" onClick={() => act({ type: 'runFrom', nodeId: node.id, mode: 'live' })}><StepForward size={13} />Run from here</button>
+              <button disabled={node.data.skip} title="Run just this stage" onClick={() => runStage(node.id, 'runOnly')}><Play size={13} />Run only this</button>
+              <button disabled={node.data.skip} title="Run this stage again and everything after it" onClick={() => runStage(node.id, 'runFrom')}><StepForward size={13} />Run from here</button>
             </>}
           </div>
           <p className="muted">{stageDef(node.data.stageType)?.info ?? node.data.description}</p>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Check, CheckCircle2, Circle, Download, ExternalLink, SquareTerminal, Undo2 } from 'lucide-react';
 import type { SheetCheck, ToolHealth, VerifyModule } from '../../shared/types.ts';
-import { builderBefore, nodeValues } from '../../shared/graph.ts';
+import { builderBefore, nodeValues, phaseReport } from '../../shared/graph.ts';
 import { stageDef } from '../../shared/stages.ts';
 import { api } from '../api.ts';
 import { act, attempt, toast, useStore } from '../store.ts';
@@ -193,9 +193,30 @@ function CodeFiles({ ctx }: { ctx: Ctx }) {
     </Card>
   );
 }
+const PHASE: Record<string, [string, string]> = { idle: ['', 'not started'], running: ['running', 'running'], waiting: ['waiting', 'waiting for you'], done: ['done', 'done'], failed: ['failed', 'failed'], skipped: ['', 'left out'] };
+function PhaseList({ ctx }: { ctx: Ctx }) {
+  const wf = useStore((s) => s.wf)!;
+  const run = useRun(ctx.node.id), busy = useBusy();
+  const goBack = (i: number) => {
+    const n = run!.phases![i].n;
+    if (confirm(`Go back to the start of phase ${n} and build it again? The generated code returns to how it was before phase ${n}, and later phases and stages are repeated. The current files are saved as a checkpoint first.`)) void act({ type: 'rebuildPhase', nodeId: ctx.node.id, phase: i });
+  };
+  return <ol className="phases">{run!.phases!.map((p, i) => {
+    const report = ctx.files.find((f) => f.path === phaseReport(wf.project.name, p.n)), c = p.changed;
+    return <li key={i}><b>{p.n}. {p.name}</b> <i className={`pill ${PHASE[p.status][0]}`}>{PHASE[p.status][1]}</i>
+      <p>{p.modules}</p>
+      {c && <span className="muted">Files: {c.added} added, {c.modified} changed, {c.deleted} deleted</span>}
+      {p.approvedBy && <span className="muted">Approved by {p.approvedBy}</span>}
+      {!!p.costUsd && <span className="muted">About ${p.costUsd.toFixed(2)} at API prices</span>}
+      <div className="row">{report && p.commit && <a href={api.fileUrl(wf.id, report.path)} target="_blank" rel="noreferrer">Phase report<ExternalLink size={12} /></a>}
+        {p.base && p.status !== 'idle' && p.status !== 'skipped' && <button className="link" disabled={busy} onClick={() => goBack(i)}>Go back and rebuild</button>}</div>
+    </li>;
+  })}</ol>;
+}
 function CodeGen({ ctx }: { ctx: Ctx }) {
   const wf = useStore((s) => s.wf)!;
   const phases = ctx.view.phases ?? [];
+  const run = useRun(ctx.node.id), doc = useOutput(ctx, 'MODERNIZATION_BRIEF.md');
   const terminal = () => attempt(async () => {
     const r = await api.terminal(wf.id, ctx.node.id);
     if (r.opened) { toast('Opened in Terminal'); return; }
@@ -206,10 +227,11 @@ function CodeGen({ ctx }: { ctx: Ctx }) {
     <Card title="How to build it">
       <Choice node={ctx.node} name="approach" tag={phases[0]?.command ? { [phases[0].command]: 'suggested in the brief' } : {}} notes={{ uplift: 'Keeps the code and fixes what the new version breaks.', transform: 'Rewrites each module in the target stack, with tests that prove it behaves the same.', reimagine: 'Rebuilds from the extracted intent, with two checkpoints for you.' }} />
       <OneField node={ctx.node} name="args" />
-      {new Set(phases.map((p) => p.command)).size > 1 && <div className="notice"><p>The brief uses different build paths: {phases.map((p) => `phase ${p.n} ${BUILD[p.command] ?? 'not stated'}`).join(', ')}. Add one Code-Generation stage for each path.</p></div>}
+      {new Set(phases.map((p) => p.command)).size > 1 && <div className="notice"><p>The brief uses different build paths: {phases.map((p) => `phase ${p.n} ${BUILD[p.command] ?? 'not stated'}`).join(', ')}. This stage builds only the phases of the approach you choose. Add one Code-Generation stage for each path.</p></div>}
     </Card>
     <Card title="Progress" aside={<button onClick={terminal}><SquareTerminal size={14} />Open in terminal</button>}>
-      <p className="muted">Follow the agent under Activity, or in a terminal window. The window only shows progress; closing it does not stop the agent. At each checkpoint, reply under Activity.</p>
+      {run?.phases ? <PhaseList ctx={ctx} /> : doc && !phases.length ? <div className="notice"><p>No phases could be read from the brief. One session would build everything, without checkpoints in between. Ask for a corrected brief in the Modernisation-Brief stage.</p></div> : null}
+      <p className="muted">Each phase of the brief is built in its own agent session. When one is done, its files are saved as a checkpoint and you decide whether the next one starts. Follow the agent under Activity, or in a terminal window that only shows progress. If the agent asks something during a phase, reply under Activity.</p>
     </Card>
     <CodeFiles ctx={ctx} />
   </>;

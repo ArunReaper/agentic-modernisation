@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DifferenceApproval, Phase, ScanReport, SheetCheck, Signoff, StageView, VerifyModule, WFNode, Workflow } from '../shared/types.ts';
+import type { DifferenceApproval, Phase, PhaseRun, ScanReport, SheetCheck, Signoff, StageView, VerifyModule, WFNode, Workflow } from '../shared/types.ts';
 import { nodeValues } from '../shared/graph.ts';
 import type { AgentJob, Runner } from './agent.ts';
 import { cardCount, checkSheet, parseRules, SheetError, toCsv, toXlsx } from './sheet.ts';
@@ -107,6 +107,13 @@ export function parsePhases(md: string): Phase[] {
     const command = line('Command').match(/uplift|transform|reimagine/)?.[0] ?? '';
     return command || line('Modules') ? [{ n: Number(n), name: name.trim(), command, modules: line('Modules'), scale: line('Scale'), risk: line('Risk') }] : [];
   });
+}
+
+/** The phases one Code-Generation stage builds: those the brief gives to its approach, or all when it names none for it. */
+export function buildPhases(store: Store, wf: Workflow, n: WFNode): PhaseRun[] {
+  const all = parsePhases(read(store, wf, 'MODERNIZATION_BRIEF.md') ?? ''), approach = nodeValues(wf, n).approach;
+  const own = all.some((p) => p.command === approach) ? all.filter((p) => !p.command || p.command === approach) : all;
+  return own.map((p) => ({ n: p.n, name: p.name, modules: p.modules, status: 'idle' }));
 }
 
 // ---- verification ---------------------------------------------------------------

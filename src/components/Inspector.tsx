@@ -4,7 +4,7 @@ import type { Artifact, BranchCase, NodeData, NodeRun, WFNode } from '../../shar
 import { missingFields, validate } from '../../shared/graph.ts';
 import { MODELS, stageDef, uid } from '../../shared/stages.ts';
 import { api } from '../api.ts';
-import { act, attempt, duplicate, loadLog, patch, patchProject, remove, rename, select, toast, toggleSkip, useStore } from '../store.ts';
+import { act, attempt, duplicate, loadLog, patch, patchProject, remove, rename, runStage, select, toast, toggleSkip, useStore } from '../store.ts';
 import { openStage } from '../stages/StageScreen.tsx';
 import { Pill } from './Canvas.tsx';
 import { FieldInput, StageForm } from './StageForm.tsx';
@@ -80,8 +80,8 @@ function AgentPanel({ node }: { node: WFNode }) {
         <button className="primary" onClick={() => openStage(node.id)}><Maximize2 size={13} />Open stage</button>
         <div className="row">
           {busy ? <button onClick={() => act({ type: 'stopNode', nodeId: node.id })}><Square size={13} />Stop</button> : <>
-            <button onClick={() => act({ type: 'runOnly', nodeId: node.id, mode: 'live' })} disabled={node.data.skip} title="Run just this stage"><Play size={13} />Run only this</button>
-            <button onClick={() => act({ type: 'runFrom', nodeId: node.id, mode: 'live' })} disabled={node.data.skip} title="Run this stage again and everything after it"><StepForward size={13} />Run from here</button>
+            <button onClick={() => runStage(node.id, 'runOnly')} disabled={node.data.skip} title="Run just this stage"><Play size={13} />Run only this</button>
+            <button onClick={() => runStage(node.id, 'runFrom')} disabled={node.data.skip} title="Run this stage again and everything after it"><StepForward size={13} />Run from here</button>
           </>}
           <button className="icon" title={node.data.skip ? 'Do not skip' : 'Skip'} aria-label={node.data.skip ? 'Do not skip' : 'Skip'} aria-pressed={!!node.data.skip} onClick={() => toggleSkip(node.id)}><FastForward size={14} /></button>
           <button className="icon" title="Duplicate" aria-label="Duplicate" onClick={() => duplicate(node.id)}><Copy size={14} /></button>
@@ -103,13 +103,28 @@ export function Banner({ node, run, dry, onScreen }: { node: WFNode; run: NodeRu
   const wf = useStore((s) => s.wf)!;
   const [by, setBy] = useState('');
   const id = node.id;
-  if (run.status === 'failed') return <div className="banner bad"><b>This stage did not finish</b><p>{run.error}</p><button onClick={() => act({ type: 'retry', nodeId: id })}><RotateCcw size={13} />Try again</button></div>;
+  const phase = run.phases?.[run.phase ?? -1];
+  if (run.status === 'failed') return <div className="banner bad"><b>{phase ? `Phase ${phase.n} did not finish` : 'This stage did not finish'}</b><p>{run.error}</p>
+    {phase && <p>Finished phases are kept. {run.sessionId ? 'To let the same agent go on with what it knows, reply under Activity. ' : ''}Try again starts this phase in a new session with the files as they are.</p>}<button onClick={() => act({ type: 'retry', nodeId: id })}><RotateCcw size={13} />Try again</button></div>;
   if (run.waitReason === 'input') {
     const left = missingFields(wf, node);
     return <div className="banner"><b>{left.length ? 'Fill in the setup to go on' : 'Ready to go on'}</b>{left.length > 0 && <p>Still needed: {left.join(', ')}</p>}<button className="primary" disabled={left.length > 0} onClick={() => act({ type: 'submit', nodeId: id })}>Continue</button></div>;
   }
   if (run.waitReason === 'question') return <div className="banner"><b>The agent needs your reply</b><p>Read its last message under Activity and answer there.</p></div>;
   if (run.waitReason === 'approval' && !dry && node.data.stageType === 'verify') return <div className="banner"><b>Review the verdicts, then sign off</b>{onScreen ? <p>The choices are below the verdicts.</p> : <button onClick={() => openStage(id)}>Open the verdicts</button>}</div>;
+  if (run.waitReason === 'phase' && phase) {
+    const next = run.phases!.find((p) => p.status === 'idle')!;
+    const c = phase.changed, none = c && !c.added && !c.modified && !c.deleted;
+    return (
+      <form className="banner" onSubmit={(e) => { e.preventDefault(); void act({ type: 'approvePhase', nodeId: id, by }); }}>
+        <b>Phase {phase.n} is built. Review it, then decide</b>
+        <p>{none ? 'It changed no files in modernized/. Check why before you approve. ' : ''}To ask for changes, reply to the agent under Activity.{!onScreen && <> <button type="button" className="link" onClick={() => openStage(id)}>Open the stage</button> to see the code.</>}</p>
+        <div className="row"><input aria-label="Your name" placeholder="Name of the approver" value={by} onChange={(e) => setBy(e.target.value)} />
+          <button className="primary" disabled={!by.trim()}><Check size={13} />Approve and build phase {next.n}</button>
+          <button type="button" disabled={!by.trim()} onClick={() => { if (confirm(`Approve phase ${phase.n} and leave out the remaining phases? The workflow goes on with the next stage.`)) void act({ type: 'approvePhase', nodeId: id, by, finish: true }); }}>Approve and end the build here</button></div>
+      </form>
+    );
+  }
   if (run.waitReason === 'approval') return (
     <form className="banner" onSubmit={(e) => { e.preventDefault(); void act({ type: 'approve', nodeId: id, by }); }}>
       <b>Review the results, then approve</b>
@@ -167,7 +182,7 @@ export function Activity({ node, run }: { node: WFNode; run?: NodeRun }) {
       </div>
       {run?.sessionId && (
         <div className="reply">
-          <textarea aria-label="Reply to the agent" rows={3} disabled={!can} placeholder={can ? 'Reply, ask for a change or approve…' : 'You can reply when the agent finishes its turn'} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && can) void send(); }} />
+          <textarea aria-label="Reply to the agent" rows={3} disabled={!can} placeholder={can && run.waitReason === 'phase' ? 'Ask for a change to this phase. To approve it, use the button.' : can ? 'Reply, ask for a change or approve…' : 'You can reply when the agent finishes its turn'} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && can) void send(); }} />
           <div className="row">
             <button className="link" title="Copies a command that opens this agent's session in your terminal" onClick={() => attempt(async () => { await navigator.clipboard.writeText(`cd ${JSON.stringify(`workspaces/${wf.id}`)} && claude --resume ${run.sessionId}`); toast('Command copied. Run it from the tool\'s folder.'); })}>Copy terminal command</button>
             <button className="primary" disabled={!can || !text.trim()} onClick={send}><Send size={13} />Send</button>

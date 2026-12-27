@@ -59,7 +59,25 @@ export interface Workflow {
 }
 
 export type NodeStatus = 'idle' | 'running' | 'waiting' | 'done' | 'failed' | 'skipped' | 'bypassed';
-export type WaitReason = 'input' | 'question' | 'approval';
+export type WaitReason = 'input' | 'question' | 'approval' | 'phase';
+
+/** One phase of the brief, built in an agent session of its own. */
+export interface PhaseRun {
+  n: number;
+  name: string;
+  modules: string;
+  status: 'idle' | 'running' | 'waiting' | 'done' | 'failed' | 'skipped';
+  sessionId?: string;
+  startedAt?: string;
+  endedAt?: string;
+  costUsd?: number;
+  /** Checkpoints of modernized/ before and after the phase. */
+  base?: string;
+  commit?: string;
+  changed?: { added: number; modified: number; deleted: number };
+  approvedBy?: string;
+  approvedAt?: string;
+}
 
 export interface NodeRun {
   status: NodeStatus;
@@ -75,6 +93,9 @@ export interface NodeRun {
   chosen?: string;
   approvedBy?: string;
   approvedAt?: string;
+  /** Code-Generation only: the phases of the brief, and the index of the current one. */
+  phases?: PhaseRun[];
+  phase?: number;
   /** Start even though upstream did not lead here ("run from here"). */
   forced?: boolean;
 }

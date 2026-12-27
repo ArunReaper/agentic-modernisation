@@ -1,10 +1,11 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DifferenceApproval, LogEntry, NodeRun, RunState, Signoff, WFNode, Workflow } from '../shared/types.ts';
-import { ancestors, builderBefore, descendants, edgeTaken, isFlow, missingFields, NAME_RE, nodeValues, pickBranch, resolved, validate } from '../shared/graph.ts';
+import type { DifferenceApproval, LogEntry, NodeRun, PhaseRun, RunState, Signoff, WFNode, Workflow } from '../shared/types.ts';
+import { ancestors, builderBefore, descendants, edgeTaken, isFlow, missingFields, NAME_RE, nodeValues, phaseReport, pickBranch, resolved, validate } from '../shared/graph.ts';
 import type { Running, Runner } from './agent.ts';
-import { approveDifferences, signVerification } from './results.ts';
+import { changesBetween, restoreCheckpoint, saveCheckpoint } from './checkpoints.ts';
+import { approveDifferences, buildPhases, signVerification } from './results.ts';
 import type { Store } from './store.ts';
 
 export class UserError extends Error {}
@@ -17,11 +18,40 @@ export type Action =
   | { type: 'retry' | 'submit' | 'stopNode'; nodeId: string }
   | { type: 'approve'; nodeId: string; by: string; signoff?: Signoff }
   | { type: 'approveDifferences'; nodeId: string; by: string; items: DifferenceApproval[] }
+  | { type: 'approvePhase'; nodeId: string; by: string; finish?: boolean }
+  | { type: 'rebuildPhase'; nodeId: string; phase: number }
   | { type: 'sendBack'; nodeId: string; text: string }
   | { type: 'reply'; nodeId: string; text: string };
 
 /** Problems with what the person asked for are theirs to read, not server errors. */
 function asked(f: () => void) { try { f(); } catch (e) { throw new UserError((e as Error).message); } }
+
+/** A stage to be started again in a new session. Build phases that are finished stay finished. */
+const again = (r?: NodeRun, forced?: boolean): NodeRun => ({ status: 'idle', ...(forced && { forced }), ...(r?.phases && { phases: r.phases, phase: r.phase, costUsd: r.costUsd }) });
+function fail(r: NodeRun, error: string) {
+  Object.assign(r, { status: 'failed', waitReason: undefined, endedAt: now(), error });
+  const p = r.phases?.[r.phase ?? -1];
+  if (p) Object.assign(p, { status: 'failed', endedAt: now() });
+}
+
+/** Tells the agent which phase it builds, or that it only corrects what is built. */
+function phaseFacts(name: string, r: NodeRun, fixing: boolean) {
+  const all = r.phases!, p = all[r.phase!], report = phaseReport(name, p.n), before = all.slice(0, r.phase).filter((x) => x.status === 'done');
+  const skipped = all.filter((x) => x.status === 'skipped').map((x) => x.n);
+  if (fixing) return [
+    'The build is finished. Make only the corrections the person asks for, whichever phase they belong to.',
+    skipped.length && `Phases ${skipped.join(', ')} were left out on purpose: do not build them.`,
+    `Add what you changed to ${report}.`,
+  ].filter(Boolean).join('\n');
+  return [
+    `This session builds one phase of analysis/${name}/MODERNIZATION_BRIEF.md: Phase ${p.n}, ${p.name}.${p.modules ? ` Modules: ${p.modules}.` : ''} This takes precedence over any instruction to go on to other phases.`,
+    'Build every module of this phase, repeating the command\'s steps for each one if it handles a single module. Build nothing that belongs to another phase.',
+    before.length ? `Already built and approved: ${before.map((x) => `Phase ${x.n} (${phaseReport(name, x.n)})`).join(', ')}. Read those reports instead of redoing the work.` : '',
+    before.length ? `${before.at(-1)!.approvedBy ?? 'A person'} released this phase in the workflow tool, also if the approval block of the brief covers only Phase 1.` : '',
+    'An earlier attempt at this phase may have left files in modernized/. Check what is there and whether it is complete before you build on it.',
+    `When the phase is built, write ${report}: what was built per module, which tests ran with their results, each exit criterion of the phase with met or not met, and what is open. Write it anew even if it exists. Then end with COMPLETE. The tool saves a checkpoint, and a person decides about the next phase.`,
+  ].filter(Boolean).join('\n');
+}
 
 /** Schedules stages along the graph. Emits 'run' (RunState) and 'log' (workflowId, nodeId, LogEntry). */
 export class Engine extends EventEmitter {
@@ -42,7 +72,7 @@ export class Engine extends EventEmitter {
     if (!r) {
       r = this.store.getRun(id) ?? { workflowId: id, mode: 'live', status: 'idle', active: false, paused: false, nodes: {} };
       // Agents do not outlive the server, so anything still marked running was cut off.
-      for (const n of Object.values(r.nodes)) if (n.status === 'running') Object.assign(n, { status: 'failed', endedAt: now(), error: 'The tool was closed while this stage was running.' });
+      for (const n of Object.values(r.nodes)) if (n.status === 'running') fail(n, 'The tool was closed while this stage was running.');
       if (r.active) { r.active = false; r.status = 'stopped'; }
       this.runs.set(id, r);
     }
@@ -94,7 +124,7 @@ export class Engine extends EventEmitter {
     switch (a.type) {
       case 'start': break;
       case 'continue':
-        for (const [k, n] of Object.entries(run.nodes)) if (n.status === 'failed') run.nodes[k] = { status: 'idle' };
+        for (const [k, n] of Object.entries(run.nodes)) if (n.status === 'failed') run.nodes[k] = again(n);
         break;
       case 'pause': run.paused = true; break;
       case 'resume': run.paused = false; break;
@@ -122,13 +152,13 @@ export class Engine extends EventEmitter {
       case 'retry':
         if (nr!.status === 'running') throw new UserError('This stage is already running.');
         if (run.mode === 'live') this.checkLive(wf);
-        run.nodes[node!.id] = { status: 'idle', forced: true };
+        run.nodes[node!.id] = again(nr, true);
         Object.assign(run, { active: true, paused: false });
         break;
       case 'submit':
         if (nr!.status !== 'waiting' || nr!.waitReason !== 'input') throw new UserError('This stage is not waiting for its form.');
         if (missingFields(wf, node!).length) throw new UserError(`Still missing: ${missingFields(wf, node!).join(', ')}.`);
-        run.nodes[node!.id] = { status: 'idle', forced: true };
+        run.nodes[node!.id] = again(nr, true);
         Object.assign(run, { active: true, paused: false });
         break;
       case 'stopNode': this.kill(id, node!.id); break;
@@ -140,6 +170,34 @@ export class Engine extends EventEmitter {
         run.active = true;
         this.log(id, node!.id, 'user', `Approved by ${a.by.trim()}`);
         break;
+      case 'approvePhase': {
+        const p = nr!.phases?.[nr!.phase ?? -1];
+        if (nr!.status !== 'waiting' || nr!.waitReason !== 'phase' || !p) throw new UserError('No build phase is waiting for approval.');
+        if (!a.by?.trim()) throw new UserError('Enter the name of the person approving.');
+        this.checkLive(wf);
+        Object.assign(p, { status: 'done', approvedBy: a.by.trim(), approvedAt: now() });
+        this.log(id, node!.id, 'user', `Phase ${p.n} approved by ${a.by.trim()}${a.finish ? '. The remaining phases are left out.' : ''}`);
+        run.active = true;
+        if (a.finish) {
+          for (const x of nr!.phases!) if (x.status === 'idle') x.status = 'skipped';
+          Object.assign(nr!, node!.data.approval ? { waitReason: 'approval' } : { status: 'done', waitReason: undefined });
+        } else run.nodes[node!.id] = again(nr, true);
+        break;
+      }
+      case 'rebuildPhase': {
+        if (this.busy(id)) throw new UserError('A stage is still running. Stop it first.');
+        const p = nr!.phases?.[a.phase];
+        if (!p?.base) throw new UserError('This phase has no checkpoint to go back to.');
+        this.checkLive(wf);
+        let kept = '';
+        asked(() => { kept = restoreCheckpoint(this.store, id, p.base!, `Back to the start of phase ${p.n}`); });
+        this.log(id, node!.id, 'user', `Went back to the start of phase ${p.n}. The files as they were are kept as checkpoint ${kept.slice(0, 10)}.`);
+        nr!.phases = nr!.phases!.map((x, i) => (i < a.phase ? x : { n: x.n, name: x.name, modules: x.modules, status: 'idle' }));
+        for (const x of descendants(wf.edges, node!.id)) run.nodes[x] = { status: 'idle' };
+        run.nodes[node!.id] = again(nr, true);
+        Object.assign(run, { active: true, paused: false, only: undefined });
+        break;
+      }
       case 'approveDifferences':
         if (this.busy(id)) throw new UserError('A stage is still running. Stop it first.');
         if (!a.by?.trim()) throw new UserError('Enter the name of the person approving.');
@@ -205,7 +263,7 @@ export class Engine extends EventEmitter {
     this.procs.delete(key);
     p.kill();
     const r = this.run(id).nodes[nodeId];
-    if (r) Object.assign(r, { status: 'failed', endedAt: now(), error: 'Stopped by you.' });
+    if (r) fail(r, 'Stopped by you.');
     this.log(id, nodeId, 'error', 'Stopped by you.');
   }
   killAll() { for (const p of this.procs.values()) p.kill(); this.procs.clear(); }
@@ -284,19 +342,47 @@ export class Engine extends EventEmitter {
     this.launch(wf, run, n);
   }
 
+  /** Chooses the build phase to work on, saves the state before it, and returns what the agent has to know. */
+  private enterPhase(wf: Workflow, n: WFNode, r: NodeRun, reply: boolean): string | undefined {
+    if (!reply) {
+      if (!r.phases) {
+        const plan = buildPhases(this.store, wf, n);
+        if (!plan.length) { this.log(wf.id, n.id, 'info', 'No phases could be read from the brief, so one session builds everything and there are no checkpoints.'); return undefined; }
+        r.phases = plan;
+      }
+      const next = r.phases.findIndex((p) => p.status !== 'done' && p.status !== 'skipped');
+      r.phase = next < 0 ? r.phases.length - 1 : next;
+    }
+    const p = r.phases?.[r.phase ?? -1];
+    if (!p) return undefined;
+    // A saved phase with nothing left to build: the reply asks for corrections.
+    const fixing = reply && !!p.commit && !r.phases!.some((x) => x.status === 'idle');
+    if (!reply) Object.assign(p, { startedAt: now(), sessionId: undefined });
+    p.base ??= saveCheckpoint(this.store, wf.id, `Before phase ${p.n}: ${p.name}`);
+    Object.assign(p, { status: 'running', endedAt: undefined });
+    if (!reply) this.log(wf.id, n.id, 'info', `Phase ${p.n} of ${r.phases!.length > 1 ? `the plan (${r.phases!.map((x) => x.n).join(', ')})` : 'the plan'}: ${p.name}`);
+    return phaseFacts(wf.project.name, r, fixing);
+  }
+  /** A phase counts as built only with a report written since it started. */
+  private phaseReportMissing(wf: Workflow, p: PhaseRun): string[] {
+    const rel = phaseReport(wf.project.name, p.n), f = this.store.outputReady(wf.id, rel) ? this.store.resolve(wf.id, rel) : undefined;
+    return f && fs.statSync(f).mtimeMs >= Date.parse(p.startedAt!) ? [] : [f ? `${rel} (not updated in this phase)` : rel];
+  }
+
   private launch(wf: Workflow, run: RunState, n: WFNode, reply?: string) {
     const id = wf.id, key = `${id}/${n.id}`, prev = run.nodes[n.id];
-    const r: NodeRun = (run.nodes[n.id] = { status: 'running', startedAt: now(), sessionId: reply ? prev.sessionId : undefined, costUsd: reply ? prev.costUsd : 0 });
+    const r: NodeRun = (run.nodes[n.id] = { status: 'running', startedAt: now(), sessionId: reply ? prev.sessionId : undefined, costUsd: reply || prev.phases ? prev.costUsd : 0, phases: prev.phases, phase: prev.phase });
     if (reply) this.log(id, n.id, 'user', reply);
     let proc: Running;
     try {
+      const facts = run.mode === 'live' && n.data.stageType === 'codegen' ? this.enterPhase(wf, n, r, !!reply) : undefined;
       proc = this.runners[run.mode]({
-        wf, node: n, workspace: this.store.workspace(id), upstream: this.upstream(wf, run, n.id), reply, sessionId: r.sessionId,
+        wf, node: n, workspace: this.store.workspace(id), upstream: this.upstream(wf, run, n.id), reply, sessionId: r.sessionId, facts,
         log: (kind, text) => this.log(id, n.id, kind, text),
-        onSession: (s) => { r.sessionId = s; this.publish(run); },
+        onSession: (s) => { r.sessionId = s; const p = r.phases?.[r.phase ?? -1]; if (p) p.sessionId = s; this.publish(run); },
       });
     } catch (e) {
-      Object.assign(r, { status: 'failed', endedAt: now(), error: (e as Error).message });
+      fail(r, (e as Error).message);
       this.log(id, n.id, 'error', r.error!);
       return;
     }
@@ -305,14 +391,25 @@ export class Engine extends EventEmitter {
       if (this.procs.get(key) !== proc) return; // stopped or deleted meanwhile
       this.procs.delete(key);
       Object.assign(r, { endedAt: now(), costUsd: (r.costUsd ?? 0) + o.costUsd, result: o.text });
+      const p = r.phases?.[r.phase ?? -1];
+      if (p) Object.assign(p, { endedAt: now(), costUsd: (p.costUsd ?? 0) + o.costUsd });
       const absent = o.status === 'complete' && run.mode === 'live' ? this.store.outputs(wf, n).filter((p) => !this.store.outputReady(id, p)) : [];
+      if (p && o.status === 'complete') absent.push(...this.phaseReportMissing(wf, p));
+      let unsaved = '';
+      if (p && o.status === 'complete' && !absent.length) try {
+        p.commit = saveCheckpoint(this.store, id, `Phase ${p.n}: ${p.name}`);
+        p.changed = changesBetween(this.store, id, p.base!, p.commit);
+      } catch (e) { unsaved = (e as Error).message; }
       if (o.status === 'failed') Object.assign(r, { status: 'failed', error: o.error });
       else if (absent.length) Object.assign(r, { status: 'failed', error: `The agent said it finished, but these files are missing: ${absent.join(', ')}` });
+      else if (unsaved) Object.assign(r, { status: 'failed', error: unsaved });
       else if (o.status === 'question') Object.assign(r, { status: 'waiting', waitReason: 'question' });
+      else if (r.phases?.some((x) => x.status === 'idle')) Object.assign(r, { status: 'waiting', waitReason: 'phase' });
       else if (this.store.get(id)?.nodes.find((x) => x.id === n.id)?.data.approval) Object.assign(r, { status: 'waiting', waitReason: 'approval' });
       else r.status = 'done';
+      if (p) p.status = r.status === 'failed' ? 'failed' : r.status === 'waiting' && r.waitReason !== 'approval' ? 'waiting' : 'done';
       if (r.error) this.log(id, n.id, 'error', r.error);
-      else this.log(id, n.id, 'result', r.status === 'done' ? 'Stage finished' : r.waitReason === 'approval' ? 'Finished. Waiting for approval.' : 'Waiting for your reply');
+      else this.log(id, n.id, 'result', r.status === 'done' ? 'Stage finished' : r.waitReason === 'phase' ? `Phase ${p!.n} is built and saved. Waiting for approval.` : r.waitReason === 'approval' ? 'Finished. Waiting for approval.' : 'Waiting for your reply');
       this.tick(id);
     }).catch((e) => console.error('Stage bookkeeping failed:', e));
   }

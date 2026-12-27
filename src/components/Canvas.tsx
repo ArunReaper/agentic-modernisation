@@ -12,7 +12,7 @@ import { openStage } from '../stages/StageScreen.tsx';
 import { iconOf, StageIcon } from './icons.tsx';
 
 type RFNode = Node<NodeData>;
-const WAIT = { input: 'needs input', question: 'needs reply', approval: 'needs approval' };
+const WAIT = { input: 'needs input', question: 'needs reply', approval: 'needs approval', phase: 'needs approval' };
 export function statusOf(run?: NodeRun, skip?: boolean): { cls: string; label: string } {
   const s = run?.status ?? 'idle';
   if (skip && (s === 'idle' || s === 'skipped')) return { cls: 'skipped', label: 'skipped' };

@@ -115,6 +115,9 @@ export function missingFields(wf: Workflow, n: WFNode): string[] {
   return out;
 }
 
+/** What the agent writes at the end of a build phase. */
+export const phaseReport = (name: string, n: number) => `analysis/${name}/build/PHASE_${n}.md`;
+
 export function fill(text: string, v: Record<string, string>) {
   return text.replace(/\{\{(\w+)\}\}/g, (_, k: string) => v[k] ?? '');
 }

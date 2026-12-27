@@ -78,13 +78,13 @@ export const STAGES: StageDef[] = [
   },
   {
     type: 'codegen', title: 'Code-Generation', icon: 'code', description: 'Phase-wise build of the new code',
-    info: 'Builds the new code phase by phase with uplift, transform or reimagine. Watch it live or resume it in a terminal.',
+    info: 'Builds the new code with uplift, transform or reimagine: one agent session per phase of the brief, with a checkpoint and your approval in between.',
     command: `${P}modernize-{{approach}} {{name}} {{args}}`,
-    instructions: 'Follow the approved brief phase by phase. At each checkpoint the command defines, stop with NEEDS_INPUT and say exactly what is to be approved. When a phase is finished and others remain, end with NEEDS_INPUT and ask whether to build the next one. Use COMPLETE only when every approved phase is built.',
+    instructions: 'Follow the approved brief. The workflow tool starts you once for each phase and names it under "Established by the tool": build that phase only, and end with COMPLETE when it is built. At each checkpoint the command defines, stop with NEEDS_INPUT and say exactly what is to be approved. Only if no phase is named there: go phase by phase yourself, end with NEEDS_INPUT after each one to ask whether to build the next, and use COMPLETE when every approved phase is built.',
     outputs: ['modernized'], approval: false, needs: ['brief'],
     fields: [
       { key: 'approach', label: 'Build approach', type: 'select', required: true, options: [{ value: 'uplift', label: 'Uplift: same stack, newer version' }, { value: 'transform', label: 'Transform: rewrite module by module' }, { value: 'reimagine', label: 'Reimagine: rebuild on a new architecture' }] },
-      { key: 'args', label: 'Arguments', type: 'text', placeholder: 'Optional', help: 'Uplift: source and target version. Transform: module and target stack. Reimagine: target vision. Leave empty to follow the brief.' },
+      { key: 'args', label: 'Arguments', type: 'text', placeholder: 'Optional', help: 'Uplift: source and target version. Transform: module and target stack. Reimagine: target vision. Used for every phase; leave empty to follow the brief.' },
     ],
   },
   {
@@ -141,7 +141,7 @@ export const FILE_DEFAULTS: Record<string, string> = {
 };
 
 /** Fingerprints of earlier default settings. A stage still on one of them moves to the current defaults; edited stages are left alone. */
-const RETIRED: Record<string, string[]> = { rules: ['80ilyv'], 'rules-submit': ['1kkfhm4'], sast: ['10huwm0'], dast: ['1o3v1po'] };
+const RETIRED: Record<string, string[]> = { codegen: ['1kbbz5v'], rules: ['80ilyv'], 'rules-submit': ['1kkfhm4'], sast: ['10huwm0'], dast: ['1o3v1po'] };
 export function fingerprint(d: Pick<NodeData, 'command' | 'instructions' | 'outputs'>) {
   let h = 5381;
   for (const c of JSON.stringify([d.command, d.instructions, d.outputs])) h = (Math.imul(h, 33) ^ c.codePointAt(0)!) >>> 0;
