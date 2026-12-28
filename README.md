@@ -161,6 +161,8 @@ Then open http://127.0.0.1:4400. Try **Dry run** first: it walks through the wor
 Stages share a workspace, `workspaces/<workflow id>/`, and pass results on as files. The legacy code is linked there, not copied, and Claude's file tools are denied edits to it. Shell commands are governed by the stage's permission mode, so always use a sanitized copy.
 Workflows, run state and logs are in `data/`. Both folders are git-ignored.
 
+The Modernisation-Brief starts only when Rules-Submission has finished or is marked as skipped. If the rule answers change later, its screen says so and offers to update the brief.
+
 Code-Generation runs one agent session per phase of the brief. After each phase the tool checks that the agent wrote a phase report, saves `modernized/` as a checkpoint and waits for a named person to approve. A failed phase can be resumed or repeated without touching finished ones, and **Go back and rebuild** returns the code to the state before a phase. Checkpoints are kept in `data/checkpoints/`, without installed packages and build output. If the brief has no readable phases, one session builds everything.
 
 A stage succeeds only if the agent reports completion and every file listed for the stage exists.

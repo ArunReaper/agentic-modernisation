@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import { readSheet } from 'read-excel-file/node';
 import type { ReviewedRule, Rule, SheetCheck } from '../shared/types.ts';
 
@@ -92,14 +92,25 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
+/** Files that only carry the .xlsx name get a message that says what to do. */
+function checkWorkbook(data: Buffer) {
+  if (data.subarray(0, 4).toString('hex') === 'd0cf11e0') throw new SheetError('This is an old Excel file (.xls) or a password-protected one. Open it, remove any password and save it as an Excel workbook (.xlsx).');
+  const names: string[] = [];
+  try { unzipSync(data, { filter: (f) => { names.push(f.name); return false; } }); } catch { throw new SheetError('The sheet could not be read: it is not an Excel workbook, or it is damaged. Save it again as .xlsx or .csv.'); }
+  if (names.some((n) => /(^|\/)Index(\.zip$|\/)|\.iwa$/.test(n))) throw new SheetError('This is an Apple Numbers document with an .xlsx name. Renaming does not convert it. In Numbers, choose File > Export To > Excel, and upload the exported file.');
+  if (!names.includes('[Content_Types].xml')) throw new SheetError('This is not an Excel workbook. Save it as .xlsx or .csv from your spreadsheet program.');
+}
+
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 /** Compares a returned sheet with the extracted rules. Nothing is guessed: what cannot be read is listed as a problem. */
 export async function checkSheet(file: string, rules: Rule[]): Promise<SheetCheck> {
   let raw: string[][];
   try {
-    raw = /\.csv$/i.test(file) ? parseCsv(fs.readFileSync(file, 'utf8'))
-      : (await readSheet(fs.readFileSync(file))).map((r) => r.map((c) => (c === null || c === undefined ? '' : String(c))));
+    const data = fs.readFileSync(file), csv = /\.csv$/i.test(file);
+    if (!csv) checkWorkbook(data);
+    raw = csv ? parseCsv(data.toString('utf8'))
+      : (await readSheet(data)).map((r) => r.map((c) => (c === null || c === undefined ? '' : String(c))));
   } catch (e) { throw e instanceof SheetError ? e : new SheetError(`The sheet could not be read: ${(e as Error).message}`); }
   const norm = (s: string) => squash(s).toLowerCase();
   const top = raw.findIndex((r) => r.some((c) => norm(c) === 'rule id'));

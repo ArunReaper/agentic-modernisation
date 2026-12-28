@@ -96,6 +96,8 @@ export interface NodeRun {
   /** Code-Generation only: the phases of the brief, and the index of the current one. */
   phases?: PhaseRun[];
   phase?: number;
+  /** Modernisation-Brief only: the version of the recorded rule answers its agent was told to read. */
+  rulesSeen?: string;
   /** Start even though upstream did not lead here ("run from here"). */
   forced?: boolean;
 }
@@ -179,6 +181,8 @@ export interface StageView {
   sheet?: SheetCheck;
   sheetError?: string;
   phases?: Phase[];
+  /** Changes whenever the recorded rule answers change; empty when there are none. */
+  rulesVersion?: string;
   code?: { files: string[]; more: boolean };
   verification?: { overall: string; generated: string; modules: VerifyModule[] };
   scan?: ScanReport;

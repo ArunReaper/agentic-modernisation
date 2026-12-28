@@ -5,7 +5,7 @@ import type { DifferenceApproval, LogEntry, NodeRun, PhaseRun, RunState, Signoff
 import { ancestors, builderBefore, descendants, edgeTaken, isFlow, missingFields, NAME_RE, nodeValues, phaseReport, pickBranch, resolved, validate } from '../shared/graph.ts';
 import type { Running, Runner } from './agent.ts';
 import { changesBetween, restoreCheckpoint, saveCheckpoint } from './checkpoints.ts';
-import { approveDifferences, buildPhases, signVerification } from './results.ts';
+import { approveDifferences, buildPhases, rulesVersion, signVerification } from './results.ts';
 import type { Store } from './store.ts';
 
 export class UserError extends Error {}
@@ -103,6 +103,16 @@ export class Engine extends EventEmitter {
     this.store.prepareWorkspace(wf);
   }
 
+  /** Refuses a start that would let two dependent stages work at the same time, or plan without the client's rule answers. */
+  private checkOrder(wf: Workflow, run: RunState, n: WFNode, mode: RunState['mode']) {
+    const up = ancestors(wf.edges, n.id), down = descendants(wf.edges, n.id);
+    const live = wf.nodes.find((x) => (up.has(x.id) || down.has(x.id)) && run.nodes[x.id]?.status === 'running');
+    if (live) throw new UserError(up.has(live.id) ? `${live.data.title} is still running and ${n.data.title} builds on it. Wait until it finishes, or stop it first.` : `${live.data.title} is already working with the results of ${n.data.title}. Stop it first, then run it again afterwards.`);
+    if (mode !== 'live' || n.data.stageType !== 'brief') return;
+    const open = wf.nodes.find((x) => up.has(x.id) && x.data.stageType === 'rules-submit' && !x.data.skip && (run.mode !== 'live' || !['done', 'bypassed'].includes(run.nodes[x.id]?.status ?? 'idle')));
+    if (open) throw new UserError(`${open.data.title} has not finished, so the plan would be written without the signed-off rules. Finish it first, or mark it as skipped to plan without them.`);
+  }
+
   act(id: string, a: Action): RunState {
     const wf = this.wf(id);
     const run = this.run(id);
@@ -110,6 +120,7 @@ export class Engine extends EventEmitter {
     if ('nodeId' in a && !node) throw new UserError('This stage no longer exists.');
     const nr = node && (run.nodes[node.id] ??= { status: 'idle' });
 
+    if (node && ['runFrom', 'runOnly', 'retry', 'submit', 'reply'].includes(a.type)) this.checkOrder(wf, run, node, 'mode' in a ? a.mode : run.mode);
     if ('mode' in a) {
       if (this.busy(id)) throw new UserError('A stage is still running. Stop it first.');
       const err = validate(wf).find((i) => i.level === 'error');
@@ -369,13 +380,20 @@ export class Engine extends EventEmitter {
     return f && fs.statSync(f).mtimeMs >= Date.parse(p.startedAt!) ? [] : [f ? `${rel} (not updated in this phase)` : rel];
   }
 
+  /** A continued brief session has read the rule answers before: say so when they changed since. */
+  private rulesFacts(wf: Workflow, version: string, seen: string | undefined, reply: boolean): string | undefined {
+    if (!reply || !version || version === seen) return undefined;
+    return `The signed-off rule answers in analysis/${wf.project.name}/RULE_REVIEWS.json may have changed since you read them. Before anything else, read that file again and correct every part of the brief that relies on it: which rules count as confirmed, wrong or open, the blockers, and the open questions. Tell the person what changed.`;
+  }
+
   private launch(wf: Workflow, run: RunState, n: WFNode, reply?: string) {
     const id = wf.id, key = `${id}/${n.id}`, prev = run.nodes[n.id];
-    const r: NodeRun = (run.nodes[n.id] = { status: 'running', startedAt: now(), sessionId: reply ? prev.sessionId : undefined, costUsd: reply || prev.phases ? prev.costUsd : 0, phases: prev.phases, phase: prev.phase });
+    const r: NodeRun = (run.nodes[n.id] = { status: 'running', startedAt: now(), sessionId: reply ? prev.sessionId : undefined, costUsd: reply || prev.phases ? prev.costUsd : 0, phases: prev.phases, phase: prev.phase, rulesSeen: prev.rulesSeen });
+    const rules = run.mode === 'live' && n.data.stageType === 'brief' ? rulesVersion(this.store, wf) : '';
     if (reply) this.log(id, n.id, 'user', reply);
     let proc: Running;
     try {
-      const facts = run.mode === 'live' && n.data.stageType === 'codegen' ? this.enterPhase(wf, n, r, !!reply) : undefined;
+      const facts = run.mode === 'live' && n.data.stageType === 'codegen' ? this.enterPhase(wf, n, r, !!reply) : run.mode === 'live' && n.data.stageType === 'brief' ? this.rulesFacts(wf, rules, prev.rulesSeen, !!reply) : undefined;
       proc = this.runners[run.mode]({
         wf, node: n, workspace: this.store.workspace(id), upstream: this.upstream(wf, run, n.id), reply, sessionId: r.sessionId, facts,
         log: (kind, text) => this.log(id, n.id, kind, text),
@@ -391,6 +409,7 @@ export class Engine extends EventEmitter {
       if (this.procs.get(key) !== proc) return; // stopped or deleted meanwhile
       this.procs.delete(key);
       Object.assign(r, { endedAt: now(), costUsd: (r.costUsd ?? 0) + o.costUsd, result: o.text });
+      if (rules && o.status !== 'failed') r.rulesSeen = rules;
       const p = r.phases?.[r.phase ?? -1];
       if (p) Object.assign(p, { endedAt: now(), costUsd: (p.costUsd ?? 0) + o.costUsd });
       const absent = o.status === 'complete' && run.mode === 'live' ? this.store.outputs(wf, n).filter((p) => !this.store.outputReady(id, p)) : [];

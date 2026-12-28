@@ -10,6 +10,7 @@ import { Engine } from '../server/engine.ts';
 import { parsePhases, recordReviews, rulesSheet, scanReport, sheetOf, stageView, verification, withTool } from '../server/results.ts';
 import { checkSheet, parseCsv, parseRules, toCsv, toXlsx } from '../server/sheet.ts';
 import { Store } from '../server/store.ts';
+import { strToU8, zipSync } from 'fflate';
 import { builderBefore, normalize } from '../shared/graph.ts';
 import { fromTemplate, stageDef } from '../shared/stages.ts';
 
@@ -245,4 +246,44 @@ test('the workbook has the drop-down and is read back by its own reader', async 
   fs.writeFileSync(f, toXlsx([...rules, { ...rules[0], id: 'RULE-004', title: 'a\u0007 & <b> "q" ünï' }]));
   const c = await checkSheet(f, rules);
   assert.match(c.problems[0], /RULE-004 is not one/);
+});
+
+test('files that only look like a workbook say what to do', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'x-')), rules = parseRules(RULES);
+  const check = (data: Uint8Array) => { const f = path.join(dir, 'r.xlsx'); fs.writeFileSync(f, data); return checkSheet(f, rules); };
+  await assert.rejects(check(zipSync({ 'Index/Document.iwa': strToU8('x'), 'preview.jpg': strToU8('x') })), /Numbers.*Export To > Excel/);
+  await assert.rejects(check(Buffer.from('d0cf11e0a1b11ae1', 'hex')), /password/);
+  await assert.rejects(check(zipSync({ 'a.txt': strToU8('x') })), /not an Excel workbook/);
+  assert.equal((await check(toXlsx(rules))).problems.length, 0);
+});
+
+test('the brief waits for the signed-off rules, and is told when they change', async () => {
+  const t = workspace({ 'analysis/shop/MODERNIZATION_BRIEF.md': '# Brief', 'analysis/shop/RULE_REVIEWS.json': '{"reviews":{}}' });
+  const facts: (string | undefined)[] = [], outcomes: ('failed' | 'question')[] = ['question', 'failed', 'question', 'question'];
+  const runner: Runner = (j) => { facts.push(j.facts); j.onSession('s'); return { done: new Promise((r) => setTimeout(() => r({ status: outcomes.shift()!, text: 'ok', costUsd: 0 }), 5)), kill() {} }; };
+  const engine = new Engine(t.store, { live: runner, dry: runner }), id = t.wf.id, brief = t.node('brief').id, submit = t.node('rules-submit');
+  const settle = async () => { while (engine.busy(id)) await once(engine, 'run'); return engine.run(id).nodes; };
+  engine.run(id).nodes[submit.id] = { status: 'failed', sessionId: 's' };
+  for (const type of ['runOnly', 'runFrom'] as const) assert.throws(() => engine.act(id, { type, nodeId: brief, mode: 'live' }), /Rules-Submission has not finished/);
+  assert.equal(engine.run(id).nodes[submit.id].status, 'failed');
+  engine.run(id).nodes[submit.id].status = 'done';
+  engine.act(id, { type: 'runOnly', nodeId: brief, mode: 'live' });
+  for (const type of ['retry', 'reply'] as const) assert.throws(() => engine.act(id, { type, nodeId: submit.id, text: 'x' }), /already working with the results/);
+  const first = (await settle())[brief].rulesSeen;
+  assert.equal(first, (await stageView(t.store, t.wf, t.node('brief'))).rulesVersion);
+  t.put('analysis/shop/RULE_REVIEWS.json', '{"reviews":{"RULE-001":{"verdict":"confirmed"}}}');
+  const reply = async () => { engine.act(id, { type: 'reply', nodeId: brief, text: 'go on' }); return (await settle())[brief].rulesSeen; };
+  assert.equal(await reply(), first);
+  assert.notEqual(await reply(), first);
+  await reply();
+  assert.deepEqual(facts.map((f) => /read that file again/.test(f ?? '')), [false, true, true, false]);
+});
+
+test('a skipped Rules-Submission does not hold the brief back', async () => {
+  const t = workspace(), { engine, calls, settle } = engineOn(t);
+  t.node('rules-submit').data.skip = true;
+  t.store.save(t.wf);
+  engine.act(t.wf.id, { type: 'runOnly', nodeId: t.node('brief').id, mode: 'live' });
+  await settle();
+  assert.deepEqual(calls, ['brief']);
 });

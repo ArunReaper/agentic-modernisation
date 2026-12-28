@@ -136,9 +136,11 @@ function Brief({ ctx }: { ctx: Ctx }) {
   const run = useRun(ctx.node.id), live = useLive(), doc = useOutput(ctx, 'MODERNIZATION_BRIEF.md');
   const phases = ctx.view.phases ?? [];
   const [by, setBy] = useState(''), [scope, setScope] = useState(''), [change, setChange] = useState('');
+  const outdated = live && !!run?.sessionId && run.status !== 'running' && !!ctx.view.rulesVersion && run.rulesSeen !== ctx.view.rulesVersion;
   const canReply = live && run?.waitReason === 'question';
   const reply = (text: string) => act({ type: 'reply', nodeId: ctx.node.id, text });
   return <>
+    {outdated && <div className="notice"><b>This brief may not include the latest rule answers</b><p>The signed-off rules were recorded or changed after the agent read them. Update the brief before you approve it or build from it.</p><button onClick={() => reply('The signed-off rules were recorded again. Read them and update the brief.')}>Update the brief</button></div>}
     {phases.length > 0 && <Card title="Phases" aside={phases[0].command && <span>Suggested build path: <b>{BUILD[phases[0].command]}</b></span>}>
       <ol className="phases">{phases.map((p) => <li key={p.n}><b>{p.n}. {p.name}</b><span className="muted">{[BUILD[p.command], p.scale && `size ${p.scale}`].filter(Boolean).join(' · ')}</span><p>{p.modules}</p>{p.risk && <small>Risk: {p.risk}</small>}</li>)}</ol>
     </Card>}

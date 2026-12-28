@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DifferenceApproval, Phase, PhaseRun, ScanReport, SheetCheck, Signoff, StageView, VerifyModule, WFNode, Workflow } from '../shared/types.ts';
@@ -39,6 +40,11 @@ export async function sheetOf(store: Store, wf: Workflow, rel: string): Promise<
   const file = /^(inputs|analysis)\//.test(rel) && /\.(xlsx|csv)$/i.test(rel) ? store.resolve(wf.id, rel) : undefined;
   if (!file) throw new SheetError('The sheet was not found. Upload it again (.xlsx or .csv).');
   return checkSheet(file, rules);
+}
+/** Identifies the recorded rule answers; empty when there are none. */
+export function rulesVersion(store: Store, wf: Workflow): string {
+  const raw = read(store, wf, 'RULE_REVIEWS.json');
+  return raw === undefined ? '' : createHash('sha256').update(raw).digest('hex').slice(0, 16);
 }
 /** Writes the reviews in the plugin's own format. Returns what the agent and the person should know. */
 export function recordReviews(store: Store, wf: Workflow, check: SheetCheck, at = new Date().toISOString()): string {
@@ -204,7 +210,7 @@ export async function stageView(store: Store, wf: Workflow, n: WFNode, sheet?: s
       v.extracted = !!rulesOf(store, wf)?.length;
       if (sheet) try { v.sheet = await sheetOf(store, wf, sheet); } catch (e) { v.sheetError = (e as Error).message; }
       break;
-    case 'brief': case 'codegen': v.phases = parsePhases(read(store, wf, 'MODERNIZATION_BRIEF.md') ?? ''); if (n.data.stageType === 'codegen') v.code = codeFiles(store, wf); break;
+    case 'brief': case 'codegen': v.phases = parsePhases(read(store, wf, 'MODERNIZATION_BRIEF.md') ?? ''); if (n.data.stageType === 'codegen') v.code = codeFiles(store, wf); else v.rulesVersion = rulesVersion(store, wf); break;
     case 'verify': v.verification = verification(store, wf); break;
     case 'sast': v.scan = scanReport(store, wf, 'SAST'); break;
     case 'dast': v.scan = scanReport(store, wf, 'DAST'); break;
