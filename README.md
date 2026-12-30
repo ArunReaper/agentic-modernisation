@@ -1,4 +1,4 @@
-# Modernisation Workflow Builder
+# Agentic Modernisation Workflow
 
 A visual tool that takes a legacy JSP/Java application through modernisation, from first analysis to a deployment plan. Each stage runs as its own Claude Code agent, and people approve the steps that matter.
 

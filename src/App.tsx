@@ -34,7 +34,7 @@ export function App() {
     window.addEventListener('keydown', f);
     return () => window.removeEventListener('keydown', f);
   }, []);
-  if (error) return <div className="splash"><b>The workflow builder could not start</b><p>{error}</p><button onClick={() => location.reload()}>Try again</button></div>;
+  if (error) return <div className="splash"><b>The tool could not start</b><p>{error}</p><button onClick={() => location.reload()}>Try again</button></div>;
   if (!wf) return <div className="splash">Loading…</div>;
   return (
     <ReactFlowProvider>
@@ -65,7 +65,7 @@ function TopBar({ openInfo }: { openInfo: () => void }) {
   const restart = () => { if (!partial || confirm('Start again from the first stage? Stage status and activity logs are cleared. Files in the workspace are kept.')) void act({ type: 'start', mode: 'live' }); };
   return (
     <header className="top">
-      <Logo size={18} aria-hidden /><h1>Workflow Builder</h1>
+      <Logo size={18} aria-hidden /><h1>Agentic Modernisation Workflow</h1>
       <div className="menu-wrap" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false); }}>
         <button className="picker" aria-expanded={menu} onClick={() => setMenu(!menu)}><span>{wf!.name}</span><ChevronDown size={14} /></button>
         {menu && <div className="menu" onClick={() => setMenu(false)}>

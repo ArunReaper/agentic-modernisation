@@ -174,6 +174,6 @@ app.use((err: Error, _q: Request, res: Response, _n: NextFunction) => {
   res.status(400).json({ error: err.message });
 });
 
-const server = app.listen(PORT, '127.0.0.1', () => console.log(`Workflow builder: http://127.0.0.1:${PORT}`));
+const server = app.listen(PORT, '127.0.0.1', () => console.log(`Agentic Modernisation Workflow: http://127.0.0.1:${PORT}`));
 server.on('error', (e) => { console.error(e.message); process.exit(1); });
 for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => { engine.killAll(); setTimeout(() => process.exit(0), 300); });

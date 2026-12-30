@@ -11,7 +11,7 @@ import type { Store } from './store.ts';
 function git(store: Store, id: string, args: string[], input?: string): string {
   const dir = store.checkpointDir(id);
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
-  const who = { NAME: 'Workflow Builder', EMAIL: 'workflow-builder@localhost' };
+  const who = { NAME: 'Agentic Modernisation Workflow', EMAIL: 'workflow-builder@localhost' };
   Object.assign(env, {
     GIT_DIR: dir, GIT_WORK_TREE: work(store, id), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_AUTHOR_NAME: who.NAME, GIT_AUTHOR_EMAIL: who.EMAIL, GIT_COMMITTER_NAME: who.NAME, GIT_COMMITTER_EMAIL: who.EMAIL,
