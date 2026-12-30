@@ -1,6 +1,75 @@
 # Modernisation Workflow Builder
 
-A visual builder that takes a legacy JSP/Java application through modernisation stages. Each stage runs as its own Claude Code agent.
+A visual tool that takes a legacy JSP/Java application through modernisation, from first analysis to a deployment plan. Each stage runs as its own Claude Code agent, and people approve the steps that matter.
+
+![The full workflow on the canvas, during a dry run](docs/screenshots/workflow.png)
+
+*The full workflow on the canvas, partway through a dry run (a simulation that starts no agents).*
+
+[Why](#why) · [Stages](#stages) · [Screenshots](#screenshots) · [Status](#status) · [Prerequisites](#prerequisites) · [Start](#start) · [How it works](#how-it-works)
+
+## Why
+
+Many legacy applications still do their job but depend on old, insecure libraries, and their business rules often exist only in the code. Asking an AI to modernise such an application in one go does not work well: long sessions lose track, results vary, and nobody can tell whether the new code still behaves the same.
+
+This tool splits the work up instead:
+
+- **A fresh agent for each stage**, and for each phase of the build, so no session has to hold the whole project.
+- **Results passed on as files** that a person can read and check.
+- **Fixed code for exact work:** running order, file checks, reading the signed-off rules and recording approvals do not depend on a model.
+- **People in control:** the client signs off the business rules, and named people approve the plan, each build phase but the last, the verification and the security fixes.
+- **Checkpoints:** the generated code can be taken back to the state before any build phase.
+
+The analysis and build commands come from Anthropic's `code-modernization` plugin for Claude Code. This project adds the visual builder, scheduling, sign-offs, security stages and checks around them.
+
+## Stages
+
+| # | Stage | What it does |
+|---|---|---|
+| 1 | Intent | Records what the new application should do |
+| 2 | Tech-Spec | Records stack, scope and build details, and checks the environment |
+| 3 | Assessment | Inventories size, complexity, technical debt and security |
+| 4 | Map | Shows dependencies, data flow and entry points as an interactive page |
+| 5 | Rules-Extraction | Turns the code into business rules in an Excel or CSV sheet |
+| 6 | Rules-Submission | Reads the sheet the client signed off |
+| 7 | Modernisation-Brief | Writes a phased plan for approval |
+| 8 | Code-Generation | Builds the new code phase by phase: uplift, transform or reimagine |
+| 9 | Verification | Checks that old and new behave the same, module by module |
+| 10 | SAST Report | Runs SpotBugs, SonarQube, Semgrep and OWASP Dependency-Check |
+| 11 | DAST Scan | Runs OWASP ZAP against a test instance |
+| 12 | Security-Fix | Fixes the findings and accounts for each one |
+| 13 | Deployment | Writes the deployment plan; it deploys nothing |
+
+After Security-Fix, Verification runs again. Stages can be added, removed, reordered, skipped and repeated, and custom agents and If/Else branches can be added.
+
+## Screenshots
+
+These show results of a real run on [DayTrader 7](https://github.com/WASdev/sample.daytrader7), IBM's open-source sample of a stock trading application.
+
+**Map:** how the parts of the legacy application connect.
+
+![Interactive map of the DayTrader modules](docs/screenshots/map.png)
+
+**Rules-Extraction:** 46 business rules, each with its place in the source code, ready for sign-off.
+
+![List of extracted business rules](docs/screenshots/rules.png)
+
+**Modernisation-Brief:** the phased plan (first three phases shown).
+
+![Phases of the modernisation plan](docs/screenshots/brief.png)
+
+**Assessment:** the report opens inside the tool.
+
+![Assessment report](docs/screenshots/assessment.png)
+
+## Status
+
+This is a working prototype for one person on their own computer.
+
+- **Run for real:** stages 1 to 7, on DayTrader 7. These cost about $31 at API prices.
+- **Not yet run for real:** stages 8 to 13. Their scheduling, checkpoints and sign-offs are covered by automated tests with stand-in agents.
+- **Supported legacy applications:** JSP/Java only.
+- **Do not put it on the internet.** It has no login and starts agents that run commands.
 
 ## Prerequisites
 
