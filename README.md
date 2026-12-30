@@ -235,3 +235,7 @@ The Modernisation-Brief starts only when Rules-Submission has finished or is mar
 Code-Generation runs one agent session per phase of the brief. After each phase the tool checks that the agent wrote a phase report, saves `modernized/` as a checkpoint and waits for a named person to approve. A failed phase can be resumed or repeated without touching finished ones, and **Go back and rebuild** returns the code to the state before a phase. Checkpoints are kept in `data/checkpoints/`, without installed packages and build output. If the brief has no readable phases, one session builds everything.
 
 A stage succeeds only if the agent reports completion and every file listed for the stage exists.
+
+## Licence
+
+[MIT](LICENSE). The `code-modernization` plugin, Claude Code and DayTrader 7 have their own licences and are not included here.
