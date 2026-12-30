@@ -2,6 +2,8 @@
 
 A visual tool that takes a legacy JSP/Java application through modernisation, from first analysis to a deployment plan. Each stage runs as its own Claude Code agent, and people approve the steps that matter.
 
+**[Try the live demo](https://arunreaper.github.io/arun.portfolio.io/workflow-demo/)** in your browser, with nothing to install. Its runs are simulated: stages 1 to 7 show results of a real run on DayTrader 7, and stages 8 to 13 show invented examples.
+
 ![The full workflow on the canvas, during a dry run](docs/screenshots/workflow.png)
 
 *The full workflow on the canvas, partway through a dry run (a simulation that starts no agents).*
@@ -69,7 +71,7 @@ This is a working prototype for one person on their own computer.
 - **Run for real:** stages 1 to 7, on DayTrader 7. These cost about $31 at API prices.
 - **Not yet run for real:** stages 8 to 13. Their scheduling, checkpoints and sign-offs are covered by automated tests with stand-in agents.
 - **Supported legacy applications:** JSP/Java only.
-- **Do not put it on the internet.** It has no login and starts agents that run commands.
+- **Do not put it on the internet.** It has no login and starts agents that run commands. The [live demo](https://arunreaper.github.io/arun.portfolio.io/workflow-demo/) is a separate static page that starts none.
 
 ## Prerequisites
 
@@ -219,7 +221,7 @@ Then open http://127.0.0.1:4400. Try **Dry run** first: it walks through the wor
 
 ### Demo for a website
 
-`npm run build:demo` builds a static page that shows the tool with simulated runs, without a server or an AI. See [demo/README.md](demo/README.md).
+`npm run build:demo` builds a static page that shows the tool with simulated runs, without a server or an AI. It is the page behind the [live demo](https://arunreaper.github.io/arun.portfolio.io/workflow-demo/). See [demo/README.md](demo/README.md).
 
 ## How it works
 
