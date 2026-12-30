@@ -1,0 +1,56 @@
+graph TD
+  subgraph Entry["Entry points"]
+    JSP["Servlet and JSP UI (/app)"]
+    JSF["JSF UI (*.faces)"]
+    ADM["Admin, DB build, load scenario"]
+    PRM["Web primitives (Ping*, optional)"]
+  end
+  subgraph Core["Brokerage core"]
+    FAC["TradeAction facade"]
+    EJB["EJB3 and JPA: TradeSLSBBean, MarketSummarySingleton"]
+    DIR["Direct JDBC: TradeDirect, KeySequenceDirect"]
+  end
+  subgraph Async["Async orders and price streaming"]
+    Q[["TradeBrokerQueue"]]
+    T[["TradeStreamerTopic"]]
+    BRK["DTBroker3MDB"]
+    STR["DTStreamer3MDB"]
+    THR["CompleteOrderThread"]
+    WS["MarketSummaryWebSocket"]
+  end
+  subgraph Shared["Shared state"]
+    CFG["TradeConfig statics"]
+    DB[("Database: 6 tables")]
+  end
+  JSP --> FAC
+  JSF --> FAC
+  WS -->|market summary| FAC
+  ADM -->|reset| FAC
+  ADM -->|DDL and populate| DIR
+  ADM -->|scenario calls /app| JSP
+  ADM -->|sets modes| CFG
+  FAC -->|mode 0, default| EJB
+  FAC -->|mode 1| DIR
+  FAC --> CFG
+  EJB -->|JPA| DB
+  DIR -->|JDBC| DB
+  EJB -->|reset| DIR
+  EJB -->|async order| Q
+  DIR -->|async order| Q
+  EJB -->|price change| T
+  DIR -->|price change| T
+  EJB -->|managed thread| THR
+  DIR -->|managed thread| THR
+  Q --> BRK
+  T --> STR
+  BRK --> EJB
+  BRK --> DIR
+  THR --> EJB
+  THR --> DIR
+  STR -->|CDI event| WS
+  EJB --> CFG
+  DIR --> CFG
+  PRM --> EJB
+  PRM --> DIR
+  PRM --> Q
+  PRM --> T

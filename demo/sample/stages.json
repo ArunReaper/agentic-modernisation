@@ -1,0 +1,295 @@
+{
+ "intent": {
+  "startedAt": "2026-12-27T15:50:55.545Z",
+  "endedAt": "2026-12-27T15:52:04.204Z",
+  "costUsd": 0.64,
+  "result": "I've just finished writing down the intent, and this stage is done.\n\nI wrote `analysis/DayTrader/INTENT.md` with your words quoted exactly. Nothing under `legacy/` was changed, and I haven't built or run the application.\n\n**What I found:** DayTrader is a Java 8 / Java EE 7 application that runs on Open Liberty. It has 108 Java files (about 18,000 lines), JSP and JSF pages, and an embedded Derby database. I found no test folder.\n\n**The goal, as I read it:** this is a rewrite in a new technology, module by module, with the same behaviour. Spring Boot replaces the whole Java EE server layer, so it is more than a version upgrade.\n\n**Target:**\n- **Java 21:** your choice, with free support (Temurin) until at least September 2031.\n- **Spring Boot 4.2:** my proposal, since you named no version. It has free support until 31 December 2027 and works with Java 21.\n\n**The road:**\n1. `preflight`: checks the tools and the code; you answer its questions.\n2. `assess`, then `map`: show size, risks and structure.\n3. `extract-rules`: lists what the system does as testable rules.\n4. `review`: you decide on any rules that look wrong.\n5. `brief`: the phased plan, which you approve before anything is built.\n6. `transform`: rewrites one module at a time, with tests.\n7. `verify`: compares old and new; you accept each difference and sign the proof.\n8. `harden`: security scan; you decide whether to apply the patch.\n\n**Still open:** the file lists nine items, each with a default, and none blocks the next stage. These matter most by the time you approve the brief:\n- **Benchmark pages:** half of the Java files (54 of 108) are `Ping*` test pages for Java EE features. They stay in scope because you asked for all functionality; dropping them would shrink the work.\n- **Page technology:** by default, addresses, content and flow stay the same, but the JSP and JSF technology underneath may change.\n- **Database:** Derby stays the default, and DB2 support is kept.\n- **Known weaknesses:** passwords are compared as plain text, and a failed login puts the stored password in the error message. \"Exactly as today\" would keep this, so each weakness will be listed for you to decide.\n\nThe workflow starts the next stage, which is equivalent to:\n`/code-modernization:modernize-preflight DayTrader \"Java 21 and Spring Boot 4.2\"`",
+  "log": [
+   {
+    "kind": "info",
+    "text": "Agent started (claude-opus-5-6)"
+   },
+   {
+    "kind": "tool",
+    "text": "WebSearch: Spring Boot system requirements latest version Java 21 compatible \"requires at least Java 17\""
+   }
+  ]
+ },
+ "techspec": {
+  "startedAt": "2026-12-27T15:52:04.206Z",
+  "endedAt": "2026-12-27T15:57:49.272Z",
+  "costUsd": 1.02,
+  "result": "The preflight is done and nothing is red: DayTrader builds and runs here, and so does the target stack. Your five answers are recorded word for word in `analysis/DayTrader/PREFLIGHT.md`. `legacy/DayTrader` is a link to your original folder. I built and ran only a temporary copy, since deleted, and changed nothing in the original.\n\n| Check | Status | Found |\n|---|---|---|\n| 1. Stack | ✅ | Java 8 / Java EE 7 on Open Liberty, Maven, 3 modules, 108 Java files |\n| 2. Analysis tools | ⚠️ | Python is present; `scc`, `cloc` and `lizard` are missing |\n| 3. Legacy build | ✅ | Builds in 28 s. Login, portfolio and quotes work; I did not try buying or selling. |\n| 3. Build definition | ⚠️ | The old Travis CI file uses a Maven profile that no longer exists; the README steps work |\n| 3. Java 21 + Spring Boot 4.2.1 | ✅ | Small test project built, 1 of 1 tests passed |\n| 3. React 19.3.1 | ⚠️ | Small test project built, 1 of 1 tests passed, but the installed Node.js 25 has been out of support since 1 June 2026 |\n| 4. Source completeness | ✅ | Only 3 files linked from documentation pages are missing |\n| 5. Optional context | ⚠️ | No git history and no monitoring data |\n| 6. Scope | ✅ | Standalone, which matches your answer |\n| 7. Source protection | ✅ | Edit-blocking rules cover the link and the original folder |\n\n**Verdict per command**\n- **Ready:** `map`, `extract-rules` and `brief` (once the discovery files exist).\n- **Ready with gaps:** `assess` (coarser metrics), `transform` and `reimagine` (Node.js), and `harden` (no security scanner found).\n- **Not the chosen route:** `uplift`, because this is a rewrite.\n\n**What matters for later stages**\n- **React is new:** the intent file names only Java 21 and Spring Boot, and assumes the same addresses and page flow. By the brief, you need to decide whether React replaces both web interfaces, whether old URLs must keep working, and what happens to the `Ping*` pages.\n- **No tests exist:** every test comparing old and new must be written. Java 8 and 21 are both installed, so the two versions can be compared live.\n- **Password leak confirmed:** a wrong password returns an error page showing the stored password. You will need to decide whether to keep that behaviour.\n- **DB2 can't be tested yet:** I found no DB2 server, and Docker is not running.\n\n**Fix first:** replace Node.js 25 with version 24 (tested here) or 26 before the React build. For better metrics in the next stage, run `brew install scc`.\n\nThe next step is `/code-modernization:modernize-assess DayTrader`, which the workflow starts.",
+  "log": [
+   {
+    "kind": "info",
+    "text": "Agent started (claude-opus-5-6)"
+   },
+   {
+    "kind": "tool",
+    "text": "Bash: Look at workspace, intent and version reference"
+   },
+   {
+    "kind": "tool",
+    "text": "Bash: Check tool versions and deny rules"
+   },
+   {
+    "kind": "text",
+    "text": "The shell has moved into the legacy folder, so I'll use absolute paths from here on."
+   },
+   {
+    "kind": "tool",
+    "text": "Bash: Read build and deployment definitions"
+   },
+   {
+    "kind": "tool",
+    "text": "Bash: Build a scratch copy of the legacy app with JDK 8"
+   },
+   {
+    "kind": "tool",
+    "text": "Bash: Check imports, includes and outside references"
+   },
+   {
+    "kind": "text",
+    "text": "The legacy app builds. Next I'll run three independent proofs side by side in the scratch directory: legacy start-up, the Spring Boot target and the React target."
+   },
+   {
+    "kind": "tool",
+    "text": "Bash: Start the scratch legacy app and probe its pages"
+   },
+   {
+    "kind": "text",
+    "text": "All three proofs pass. A few last checks on the running app and on dangling references, then clean-up."
+   },
+   {
+    "kind": "tool",
+    "text": "Bash: Find dangling web references and confirm legacy is unchanged"
+   },
+   {
+    "kind": "tool",
+    "text": "Bash: Stop my test server, remove scratch files, write the report"
+   }
+  ]
+ },
+ "assess": {
+  "startedAt": "2026-12-27T15:57:49.274Z",
+  "endedAt": "2026-12-27T16:04:45.599Z",
+  "costUsd": 7.13,
+  "result": "The DayTrader assessment is finished. It's a small application (about 20,900 lines of code, half of them Java) but a high-risk one. I recommend rewriting it piece by piece on Java 21, Spring Boot and React, using the `transform` command.\n\n**What makes it risky**\n- **No tests exist.** Today's behavior has to be recorded in tests before anything is rewritten.\n- **Two versions of the trading logic disagree.** The default one and the direct-database one differ on failed logins, sales and order history. I recommend using the shipped default settings as the definition of \"exactly as today\".\n- **Three security problems are critical:**\n  - Anyone who can reach the application can wipe the database without logging in.\n  - A wrong password returns an error page showing the real one.\n  - A logged-in user can overwrite someone else's password.\n- **Some of today's behavior looks like defects:**\n  - Closed orders are deleted once they have been shown as alerts.\n  - Buying a negative quantity adds cash.\n  - Users can sell shares they don't own.\n\nUntil the security problems are fixed, keep the application off any shared network. If the files in `deploy/` were ever used, change the DB2 password stored there.\n\n**Decisions needed by the brief**\n1. Which security problems may be fixed, given \"exactly as today\"? I recommend all critical and high ones.\n2. Can we keep only the default mode, with orders completed immediately? I recommend yes.\n3. Is deleting closed orders intended? I recommend keeping the history.\n4. Should negative or fractional quantities and overdrafts stay possible? I recommend rejecting zero and negative quantities; the rest is the owner's call.\n5. Can the `Ping*` benchmark pages be left out? I recommend yes.\n6. Does React replace both web interfaces, and must old URLs keep working? I recommend one React interface, keeping old URLs only if something still calls them.\n\nMy answers to 2 and 5 drop things your intent says to keep, so they need your explicit approval.\n\n**Limits**\n- This stage only read the code. Four suspected problems, such as lost balance updates when two trades run at once, still need a test on the running application.\n- Size and complexity figures are approximate, because `scc` and `cloc` are not installed.\n- There was no monitoring data and no git history.\n- I looked up four main dependencies in a public vulnerability database, but ran no full scanner.\n\nThe next step is `/code-modernization:modernize-map DayTrader`, which the workflow starts.\n\nFiles are in `analysis/DayTrader/`:\n- `ASSESSMENT.md`\n- `ARCHITECTURE.mmd`\n- `REPORT.html`",
+  "log": [
+   {
+    "kind": "info",
+    "text": "Agent started (claude-opus-5-6)"
+   },
+   {
+    "kind": "tool",
+    "text": "Bash: Read workspace context and preflight results"
+   },
+   {
+    "kind": "tool",
+    "text": "Bash: Compute size and complexity metrics and read build files"
+   },
+   {
+    "kind": "tool",
+    "text": "Agent: Find DayTrader technical debt"
+   },
+   {
+    "kind": "text",
+    "text": "All three analyses are back. They disagree in places, so I'm checking the most important claims in the source before writing anything."
+   },
+   {
+    "kind": "tool",
+    "text": "Bash: Verify trading, order and money claims"
+   },
+   {
+    "kind": "tool",
+    "text": "Bash: See how the report reads the assessment"
+   },
+   {
+    "kind": "tool",
+    "text": "Bash: Verify page, documentation and deployment claims"
+   },
+   {
+    "kind": "tool",
+    "text": "Bash: Confirm counts and security constraints"
+   },
+   {
+    "kind": "text",
+    "text": "Checks finished. Next I'm setting up the ignore rule, confirming it works, and then writing the credential file and the assessment."
+   },
+   {
+    "kind": "tool",
+    "text": "Bash: Write assessment, diagram and credential inventory, then build the report"
+   }
+  ]
+ },
+ "map": {
+  "startedAt": "2026-12-27T16:04:45.601Z",
+  "endedAt": "2026-12-28T16:53:20.454Z",
+  "costUsd": 7.54,
+  "result": "The DayTrader map is ready. Open `analysis/DayTrader/TOPOLOGY.html` in a browser; it works offline. The code is in `legacy/DayTrader`, and I changed nothing there.\n\nThe map has 186 nodes and 727 connections: 177 classes, pages, scripts and jobs, plus 9 data stores. It marks 64 entry points.\n\n**Try this in the map**\n- Search for `TradeAction` and click it to see its connections and description.\n- Pick a business flow: sign in and review the portfolio, buy shares, sell a holding, or follow the live market.\n\n**What matters for the rewrite**\n- **The brokerage core must be rebuilt as one unit.** Seven classes, including `TradeAction`, `TradeSLSBBean` and `TradeDirect`, all depend on each other.\n- **Two separate implementations write the same business data.** All five business tables are written by both the default version and the direct-database one. The default version also calls the direct one to reset data, so removing it means giving reset and table creation a new home.\n- **`TradeConfig` and `Log` are used almost everywhere.** 45 and 63 nodes depend on them. Replace them before splitting anything else.\n- **The `Ping*` benchmark pages are the easiest part to separate.** They make up 70 nodes, and no code outside them needs them; only menu links and one page filter point in.\n- **Six pieces look unused:** `MarketSummaryJSF`, `PingServlet2Entity`, `daytrader.sql`, `leftMenu.html`, `sample.jsp` and `docs/documentation.html`. The three pages can still be opened by typing their address.\n- **Five links on the benchmark menu pages are broken.** They lead to addresses that don't exist.\n\n**How it was checked**\n- I compiled a temporary copy and compared its class dependencies with my source scan. They agreed on 271 connections. The map also includes the 16 that only one of them found.\n- I described the 40 largest nodes, using 40 subagents. Every name and number in those texts was checked against the source excerpts and connection lists.\n\n**Limits**\n- **Running application:** the map comes from code and configuration, not from watching the application run.\n- **Two benchmark servlets:** `PingServlet2MDBQueue` and `PingServlet2MDBTopic` use message queue names that no configuration defines. I drew no connection for them; whether they work needs a test.\n- **Response times:** there was no monitoring data, so the diagrams show none.\n- **Left out of the map:** JMeter load tests, server configuration and container files. The load tests call `/app`, `register.jsp` and six `.faces` pages, which matters when deciding whether old URLs must keep working.\n\nI also refreshed `REPORT.html`. The next step is `/code-modernization:modernize-extract-rules DayTrader`, which the workflow starts.\n\nFiles are in `analysis/DayTrader/`:\n- `TOPOLOGY.html`\n- `topology.json`\n- `call-graph.mmd`\n- `data-lineage.mmd`\n- `critical-path.mmd`\n- `extract_topology.py`\n- `describe_nodes.py`",
+  "log": [
+   {
+    "kind": "info",
+    "text": "Agent started (claude-opus-5-6)"
+   },
+   {
+    "kind": "text",
+    "text": "The shell moved into the legacy folder, so I'm switching back and will use absolute paths from here."
+   },
+   {
+    "kind": "text",
+    "text": "I'm building the script that extracts the dependency graph. The page table parsed correctly, but an unrelated constant (`QUOTES_PER_PAGE`) tripped my check, so I'm fixing that and rerunning."
+   },
+   {
+    "kind": "text",
+    "text": "The flow hops without a direct edge are all fine: each is a return to the page, the next step in time, or an entity saved through JPA. Packets are masked, so I'm starting batch 1 of 5."
+   },
+   {
+    "kind": "tool",
+    "text": "Agent: Describe TradeDirect"
+   },
+   {
+    "kind": "tool",
+    "text": "Agent: Describe TradeConfig"
+   },
+   {
+    "kind": "text",
+    "text": "Batch 1 of 5 is back, all eight usable. I'm starting batch 2."
+   },
+   {
+    "kind": "tool",
+    "text": "Agent: Describe account.jsp"
+   },
+   {
+    "kind": "tool",
+    "text": "Agent: Describe portfolioImg.jsp"
+   },
+   {
+    "kind": "text",
+    "text": "Batch 2 is back, all usable. Starting batch 3 of 5."
+   },
+   {
+    "kind": "tool",
+    "text": "Agent: Describe config.jsp"
+   },
+   {
+    "kind": "text",
+    "text": "Batch 3 is back, all usable. Starting batch 4 of 5."
+   },
+   {
+    "kind": "tool",
+    "text": "Agent: Describe Table.ddl (db2)"
+   },
+   {
+    "kind": "tool",
+    "text": "Agent: Describe orderImg.jsp"
+   },
+   {
+    "kind": "text",
+    "text": "Batch 4 is back. Starting the last batch."
+   },
+   {
+    "kind": "tool",
+    "text": "Agent: Describe AccountDataBean"
+   },
+   {
+    "kind": "text",
+    "text": "All 40 paragraphs are in. Next I merge and check them against their packets, then render the map and write the diagrams."
+   },
+   {
+    "kind": "text",
+    "text": "Everything is written. One last check: does the page render, and did any credential get into the packets?"
+   }
+  ]
+ },
+ "rules": {
+  "startedAt": "2026-12-28T16:53:20.457Z",
+  "endedAt": "2026-12-28T17:01:59.619Z",
+  "costUsd": 8.0,
+  "result": "The DayTrader business rules are extracted: 46 rule cards in `analysis/DayTrader/BUSINESS_RULES.md`. **26 of the 28 P0 rules need a person's decision before the rewrite.** The code is in `legacy/DayTrader`, and I changed nothing there.\n\n| Category | Rules | P0 | P1 | P2 |\n|---|---|---|---|---|\n| Calculation | 9 | 6 | 2 | 1 |\n| Validation | 10 | 7 | 3 | 0 |\n| Lifecycle | 11 | 7 | 2 | 2 |\n| Policy | 16 | 8 | 5 | 3 |\n| **Total** | **46** | **28** | **12** | **6** |\n\n## What needs a decision\nYou asked for behaviour \"exactly as today\". These rules work that way today but look wrong, so someone must choose to keep or fix them:\n\n- **Selling someone else's shares (RULE-032):** any logged-in user can sell any holding and receive the cash.\n- **Creating cash (RULE-014, RULE-031):** buying a negative quantity adds cash, and buys are accepted without enough cash.\n- **Failed orders (RULE-021, RULE-022):** in asynchronous modes, a buy that fails after payment is not refunded or retried.\n- **Lost order history (RULE-025):** by default, completed orders are deleted once shown. Someone who isn't logged in can trigger this for another user.\n- **Exposed accounts (RULE-013, RULE-016):** a wrong password may show the real one on the error page. A JSF user can overwrite another user's profile.\n- **Open admin page (RULE-037):** resetting or wiping the database needs no login in the code.\n- **Inexact percentages (RULE-004):** gain percent is rounded to whole percents, so 17.65% shows as 18.00%.\n\nEight rules have Medium confidence, each with a question for someone who knows the system. The broadest is RULE-039: must both the EJB3 and Direct versions be kept, and which one is right where they differ?\n\n## How it was checked\n- **Method:** the Workflow tool was not available, so I used the fallback at standard depth: three extraction agents, with no per-rule referees or P0 judges.\n- **Merging:** the agents proposed 72 overlapping candidates, which I merged into 46 rules. I rejected no whole rule.\n- **Verification:** I read the main cited code for every rule and corrected details. For example, one agent said the load simulator skips holdings already being sold, but its check should never match.\n- **Not run:** I did not run the application. Cards marked \"not run\" need a test.\n- **Left out:** the `Ping*` benchmark pages have no rules of their own.\n\nI also wrote `DATA_OBJECTS.md` (8 core records) and `rules_result.json`, and refreshed `REPORT.html`. I did not make a spreadsheet, because the workflow builds the sign-off sheet from the cards.\n\nThe next step is `/code-modernization:modernize-review DayTrader`, for the 26 flagged P0 rules.",
+  "log": [
+   {
+    "kind": "info",
+    "text": "Agent started (claude-opus-5-6)"
+   },
+   {
+    "kind": "text",
+    "text": "The Workflow tool isn't available in this session, so I'm using Method B: three extractors, then I check each citation myself."
+   },
+   {
+    "kind": "tool",
+    "text": "Agent: Extract calculation rules"
+   },
+   {
+    "kind": "tool",
+    "text": "Agent: Extract validation and eligibility rules"
+   },
+   {
+    "kind": "tool",
+    "text": "Agent: Extract state and lifecycle rules"
+   },
+   {
+    "kind": "text",
+    "text": "The three extractors are finished. Next I check the cited code myself, including the points where they disagree."
+   },
+   {
+    "kind": "text",
+    "text": "Everything cited has now been read against the code. Three extractor claims needed correcting, so I'm writing the merged catalog with those fixes."
+   },
+   {
+    "kind": "text",
+    "text": "One leftover to check (the `daytrader.sql` column size), and RULE-002 lists a wrong code comment as a defect, which would send it to review for no reason."
+   },
+   {
+    "kind": "info",
+    "text": "The tool wrote analysis/DayTrader/rules-signoff.xlsx with 46 rules."
+   }
+  ]
+ },
+ "rules-submit": {
+  "startedAt": "2026-12-28T18:47:57.314Z",
+  "endedAt": "2026-12-28T18:48:26.203Z",
+  "costUsd": 0.47,
+  "result": "The signed-off sheet can be built on: all 46 rules are confirmed, including the 28 P0 rules. None are marked wrong or to discuss, none lack an answer, and I found no two answers that contradict each other.\n\nI compared the sheet with the original sign-off sheet. The only change is \"yes\" in the Verified column of all 46 rows. The Clarification column is empty, so there were no notes to weigh. I changed no files.\n\n## What the \"yes\" answers mean for the build\nNine cards ask for a keep-or-change decision, and all were answered \"yes\" without a comment. I read that as \"keep it as it works today\", which matches your intent (\"exactly as they do today\"). The rewrite will therefore deliberately keep these behaviours:\n\n| Rule | Priority | Behaviour kept |\n|---|---|---|\n| RULE-004 | P0 | Gain percent is rounded to whole percents |\n| RULE-010 | P0 | Selling a holding that is already gone gives a cancelled order in EJB3 and a server error in Direct |\n| RULE-014 | P0 | Zero, negative and (on JSP) fractional quantities are accepted, so a negative buy creates cash |\n| RULE-016 | P0 | A logged-in JSF user can overwrite another customer's profile |\n| RULE-025 | P0 | Closed orders are deleted once shown (EJB3 default) |\n| RULE-031 | P0 | Buys are accepted without enough cash |\n| RULE-032 | P0 | Any logged-in user can sell anyone's holding and receive the cash |\n| RULE-037 | P0 | Anyone can reset or wipe the database without logging in |\n| RULE-043 | P1 | Order history is hidden by default |\n\nRULE-013 has no such question, but its \"yes\" also keeps plain-text passwords and an error page that may show the real password.\n\nIf you want any of these fixed instead, mark the rule \"no\" in the sheet, say what is right in Clarification, and submit it again.\n\n## Still open for the brief\nEight Medium-confidence rules ask questions that a \"yes\" does not fully answer. They don't block this stage:\n\n- **RULE-021, RULE-023 (P0):** I read these as keep: no refund when an order fails, and a second sell of the same holding is still paid. Who repairs failed orders today is unknown.\n- **RULE-011 (P0):** does the existing data contain accounts without a profile, or several accounts for one user ID?\n- **RULE-033 (P0):** how are fractional-share totals rounded, and is the `DECIMAL(14,2)` table script the one used in production?\n- **RULE-038 (P0):** is role security switched on in any real installation?\n- **RULE-039 (P1):** your intent implies keeping both EJB3 and Direct, each with its own behaviour. The brief should state this explicitly.\n- **RULE-027 (P1):** did EJB3 with managed threads ever work? The code suggests it fails every time, but this was not run.\n- **RULE-041 (P1):** were EJB3 and Direct ever used on the same database, and did duplicate keys occur?",
+  "log": [
+   {
+    "kind": "info",
+    "text": "The tool read the sheet and wrote RULE_REVIEWS.json.\nRecorded: 46 confirmed, 0 wrong or corrected, 0 to discuss.\nRules without an answer: none.\nMarked no or clarification without an explanation: none."
+   },
+   {
+    "kind": "info",
+    "text": "Agent started (claude-opus-5-6)"
+   },
+   {
+    "kind": "text",
+    "text": "No review has a note, but the submitted sheet is larger than the blank one. I'll check whether it holds comments the tool missed, and read the rule cards."
+   }
+  ]
+ },
+ "brief": {
+  "startedAt": "2026-12-28T18:55:17.046Z",
+  "endedAt": "2026-12-28T18:55:31.690Z",
+  "costUsd": 6.21,
+  "result": "Your approval is recorded in `analysis/DayTrader/MODERNIZATION_BRIEF.md`: **approved by Sample Approver on 2026-12-29, full plan**. This completes the brief, and I refreshed `REPORT.html` to match.\n\n**The group A questions (A1–A7) are still open, and Phase 1 can't start building until they are answered.** Your approval covers the plan, but I didn't take it as a yes to each recommendation, because some of them change how the application works today. So I left those boxes unticked.\n\nYou can answer in either of two ways:\n- **In the brief:** write your answers in section 7, group A, and tick the boxes. The build follows that file.\n- **In the build stage:** give the answers when it stops to ask. For example: \"Accept all recommendations in group A. My 46 'yes' answers mean 'this is how it works today'. Round fractional totals half-up to two decimals. DECIMAL(14,2) is the script in use.\" Change any part that isn't right.\n\n**Before the build:**\n- **Build approach:** choose **Transform** in the Code-Generation stage.\n- **Node.js:** install version 24 LTS. The installed 25.2.1 is out of support, and Phase 1 requires 24.\n\nGroups B to E can wait until their phases. Phase 1 is a pilot, so expect the plan to be revised after it, even though the full plan is approved.",
+  "log": [
+   {
+    "kind": "info",
+    "text": "Agent started (claude-opus-5-6)"
+   },
+   {
+    "kind": "tool",
+    "text": "WebSearch: Apache Derby project retired read-only end of development announcement"
+   },
+   {
+    "kind": "tool",
+    "text": "WebSearch: Flyway supported PostgreSQL versions 19 \"Flyway 12\" PostgreSQL 18 support documentation"
+   },
+   {
+    "kind": "tool",
+    "text": "WebSearch: Spring Boot 4.2 Artemis JMS starter embedded broker \"4.2\" system requirements Java 21 release notes"
+   }
+  ],
+  "ready": "The modernization brief is ready for approval. It plans a rewrite in 5 phases, plus an optional sixth for the benchmark pages. The suggested build path is **transform** for every phase.\n\n| Phase | Content | Scale | Risk |\n|---|---|---|---|\n| 1 (pilot) | Record how the old system behaves; data and quotes | M | Medium |\n| 2 | Sign-in and account | L | Medium |\n| 3 | Buy, sell and portfolio | L | High |\n| 4 | Market summary, live prices, queued orders | S | High |\n| 5 | Administration, load tools, cutover | L | High |\n| 6 (optional) | `Ping*` benchmark pages | L | Low |\n\n- **Target:** one Spring Boot 4.2 application on Java 21, one React 19 client and one database. I looked up all versions today, and all are supported.\n- **Database:** Derby, the current database, [was retired in October 2025](https://db.apache.org/derby/). I propose PostgreSQL 18, because the [Flyway migration tool](https://documentation.red-gate.com/fd/database-version-support-143754067.html) that comes with Spring Boot is not yet listed as supporting 19.\n- **Cutover:** there is a single switch at the end of Phase 5. The old system stays untouched until then.\n\n**Your rule approvals are recorded.** All 46 rules say \"yes\", with no comments.\n\nI checked that every P0 rule has a phase and that every module is either in a phase or listed as not migrated. I did not run the old or new application in this stage. `REPORT.html` is refreshed.\n\n## What I need from you\n\n**Approval**\n1. What is the approver's name?\n2. Does the approval cover **Phase 1 only** or the **full plan**? I suggest Phase 1 only, because the pilot will probably change the plan.\n\n**Decisions before Phase 1** (section 7, group A). You can reply \"accept all recommendations\" or list exceptions:\n\n- **A1:** Do your 46 \"yes\" answers mean \"this is how it works today\" (my reading) or also \"keep it that way\"?\n- **A2:** May the defects be fixed as recommended in section 5? Examples are selling other people's shares, negative buys and passwords shown on error pages.\n- **A3:** May one React client replace both the JSP and JSF pages, without the old addresses? I recommend yes.\n- **A4:** Is PostgreSQL 18 acceptable, with a one-time copy of existing data? I recommend yes.\n- **A5:** May the 70 `Ping*` benchmark files be left out? I recommend yes, but it narrows your \"all functionalities\".\n- **A6:** Should new orders allow whole shares only? I recommend yes. How should existing fractional totals be rounded, and is the `DECIMAL(14,2)` table script the one really used?\n- **A7:** Are the proposed versions accepted?\n\nGroups B to E can wait until their phases. You can also edit `analysis/DayTrader/MODERNIZATION_BRIEF.md` directly; the build follows that file."
+ }
+}

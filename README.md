@@ -217,6 +217,10 @@ Then open http://127.0.0.1:4400. Try **Dry run** first: it walks through the wor
 
 `npm run dev` serves the UI with hot reload on port 5173. `npm test` and `npm run typecheck` run the checks.
 
+### Demo for a website
+
+`npm run build:demo` builds a static page that shows the tool with simulated runs, without a server or an AI. See [demo/README.md](demo/README.md).
+
 ## How it works
 
 - `shared/stages.ts`: the stage catalog (command, instructions, form fields, expected files) and templates. Add or change stages here.

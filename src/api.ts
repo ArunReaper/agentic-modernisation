@@ -33,6 +33,14 @@ export const api = {
   tools: () => call<ToolHealth>('GET', '/api/tools'),
   sheetUrl: (id: string, format: string) => `${w(id)}/rules-sheet.${format}`,
   text: async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error('This file could not be opened.'); return r.text(); },
+  /** Follows a workflow live; returns a function that stops it. */
+  events: (id: string, on: { run: (r: RunState) => void; cleared: () => void; log: (nodeId: string, entry: LogEntry) => void }) => {
+    const es = new EventSource(`${w(id)}/events`);
+    es.addEventListener('run', (e) => on.run(JSON.parse(e.data)));
+    es.addEventListener('cleared', on.cleared);
+    es.addEventListener('log', (e) => { const { nodeId, entry } = JSON.parse(e.data); on.log(nodeId, entry); });
+    return () => es.close();
+  },
   health: () => call<{ claude: boolean; plugin: boolean | null }>('GET', '/api/health'),
   fileUrl: (id: string, path: string) => `/files/${id}/${path.split('/').map(encodeURIComponent).join('/')}`,
 };

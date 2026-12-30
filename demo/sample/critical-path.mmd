@@ -1,0 +1,17 @@
+%% Buying shares with the shipped default settings (EJB3 mode, synchronous orders).
+%% No telemetry was available, so no p50/p99 figures are shown.
+flowchart TD
+  U(["Investor presses Buy"]) --> F["OrdersAlertFilter: look up finished orders, delete them after reading"]
+  F --> S["TradeAppServlet and TradeServletAction: action=buy"]
+  S --> A["TradeAction.buy"]
+  A --> B["TradeSLSBBean.buy: create order, debit price and fee"]
+  B --> O[("ORDEREJB, ACCOUNTEJB")]
+  B --> C["completeOrder: create holding, close order"]
+  C --> H[("HOLDINGEJB, ORDEREJB")]
+  A -->|after the order| Q["updateQuotePriceVolume: random price change"]
+  Q --> QT[("QUOTEEJB")]
+  Q --> T[["TradeStreamerTopic"]]
+  T -.->|asynchronous| M["DTStreamer3MDB"]
+  M -.->|CDI event, first 10% of symbols| W["MarketSummaryWebSocket"]
+  W -.-> L["marketSummary.html"]
+  A --> P["order.jsp: confirmation"]

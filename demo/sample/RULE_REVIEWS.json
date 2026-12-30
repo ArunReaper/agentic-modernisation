@@ -1,0 +1,236 @@
+{
+  "system": "DayTrader",
+  "version": 1,
+  "reviews": {
+    "RULE-001": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Buy order cost and cash debit"
+    },
+    "RULE-002": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Sell order proceeds and cash credit"
+    },
+    "RULE-003": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Quote price and volume update after a trade"
+    },
+    "RULE-004": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Gain and gain percent"
+    },
+    "RULE-005": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Account summary on the home page"
+    },
+    "RULE-006": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Portfolio valuation at market price"
+    },
+    "RULE-007": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Market index, volume and top movers"
+    },
+    "RULE-008": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Random price change factor"
+    },
+    "RULE-009": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Benchmark run verification"
+    },
+    "RULE-010": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Sell of a holding that no longer exists"
+    },
+    "RULE-011": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "User ID must be unique"
+    },
+    "RULE-012": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Buy requires a known account and symbol"
+    },
+    "RULE-013": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Login credential check"
+    },
+    "RULE-014": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Order quantity check"
+    },
+    "RULE-015": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Registration checks and opening balance"
+    },
+    "RULE-016": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Profile update checks"
+    },
+    "RULE-017": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Quote lookup by symbol"
+    },
+    "RULE-018": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Runtime configuration checks"
+    },
+    "RULE-019": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "JSF form limits"
+    },
+    "RULE-020": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Trade reset"
+    },
+    "RULE-021": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Failed completion and cancellation"
+    },
+    "RULE-022": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Queued order processing: one attempt only"
+    },
+    "RULE-023": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Holding marked as being sold"
+    },
+    "RULE-024": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Order completion"
+    },
+    "RULE-025": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Closed orders are shown once, then completed or deleted"
+    },
+    "RULE-026": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Order statuses and the \"already completed\" guard"
+    },
+    "RULE-027": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Background-thread completion"
+    },
+    "RULE-028": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Logout"
+    },
+    "RULE-029": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "New quote starting values"
+    },
+    "RULE-030": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Database build and population"
+    },
+    "RULE-031": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Buying on negative cash is allowed"
+    },
+    "RULE-032": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Ownership of a sold holding is not checked"
+    },
+    "RULE-033": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Money scale and rounding"
+    },
+    "RULE-034": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Penny-stock recovery and $400 price split"
+    },
+    "RULE-035": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Flat order fee"
+    },
+    "RULE-036": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Only logged-in customers can trade"
+    },
+    "RULE-037": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Administration functions need no login"
+    },
+    "RULE-038": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Declared roles that appear not to be enforced"
+    },
+    "RULE-039": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Choice of EJB3 or Direct implementation"
+    },
+    "RULE-040": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Market summary refresh"
+    },
+    "RULE-041": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Allocation of account, holding and order numbers"
+    },
+    "RULE-042": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Order processing modes"
+    },
+    "RULE-043": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Order history shown to the customer"
+    },
+    "RULE-044": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Live price ticker"
+    },
+    "RULE-045": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Simulated workload mix"
+    },
+    "RULE-046": {
+      "verdict": "confirmed",
+      "at": "2026-12-28T18:47:57.334Z",
+      "title": "Simulated trader behaviour"
+    }
+  }
+}

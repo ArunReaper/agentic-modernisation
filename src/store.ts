@@ -49,20 +49,20 @@ export function flush(): Promise<unknown> {
 window.addEventListener('beforeunload', (e) => { if (dirty) { void flush().catch(() => {}); e.preventDefault(); } });
 
 // ---- loading ------------------------------------------------------------
-let events: EventSource | undefined;
+let unfollow: (() => void) | undefined;
 export async function open(id: string) {
   if (get().wf) await flush();
   const { workflow, run } = await api.load(id);
-  events?.close();
+  unfollow?.();
   set({ wf: workflow, run, logs: {}, selected: [], past: [], future: [], saving: 'saved' });
   localStorage.setItem('workflow', id);
-  events = new EventSource(`/api/workflows/${id}/events`);
-  events.addEventListener('run', (e) => set({ run: JSON.parse(e.data) }));
-  events.addEventListener('cleared', () => set({ logs: {} }));
-  events.addEventListener('log', (e) => {
-    const { nodeId, entry } = JSON.parse(e.data);
-    const logs = get().logs;
-    if (logs[nodeId]) set({ logs: { ...logs, [nodeId]: [...logs[nodeId], entry].slice(-2000) } });
+  unfollow = api.events(id, {
+    run: (r) => set({ run: r }),
+    cleared: () => set({ logs: {} }),
+    log: (nodeId, entry) => {
+      const logs = get().logs;
+      if (logs[nodeId]) set({ logs: { ...logs, [nodeId]: [...logs[nodeId], entry].slice(-2000) } });
+    },
   });
 }
 export async function boot() {

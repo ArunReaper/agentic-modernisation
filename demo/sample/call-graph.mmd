@@ -1,0 +1,55 @@
+%% Domain level. Thick border: contains entry points. Numbers: call and dispatch edges between the domains.
+%% Not drawn: calls to global configuration and utilities (TradeConfig, Log, FinancialUtils), made by Admin and load generation, Async orders and streaming, Direct JDBC brokerage, EJB3/JPA brokerage, Service facade, JSF UI, Data model, Web primitives (Ping*), Servlet and JSP UI.
+graph TD
+  ui["Servlet and JSP UI"]
+  jsf["JSF UI"]
+  facade["Service facade"]
+  ejb3["EJB3/JPA brokerage"]
+  direct["Direct JDBC brokerage"]
+  async["Async orders and streaming"]
+  model["Data model"]
+  admin["Admin and load generation"]
+  config["Global configuration and utilities"]
+  prims["Web primitives (Ping*)"]
+  ops["Packaging and deployment"]
+  admin -->|2| direct
+  admin -->|2| facade
+  admin -->|8| jsf
+  admin -->|12| model
+  admin -->|2| prims
+  admin -->|5| ui
+  async -->|2| direct
+  async -->|3| ejb3
+  async -->|3| facade
+  async -->|3| model
+  config -->|1| direct
+  config -->|1| model
+  direct -->|1| async
+  direct -->|1| facade
+  direct -->|7| model
+  ejb3 -->|1| async
+  ejb3 -->|1| direct
+  ejb3 -->|1| facade
+  ejb3 -->|11| model
+  facade -->|2| direct
+  facade -->|5| ejb3
+  facade -->|14| model
+  jsf -->|10| admin
+  jsf -->|1| async
+  jsf -->|1| direct
+  jsf -->|8| facade
+  jsf -->|17| model
+  jsf -->|7| prims
+  jsf -->|4| ui
+  prims -->|1| admin
+  prims -->|4| direct
+  prims -->|16| ejb3
+  prims -->|4| jsf
+  prims -->|12| model
+  ui -->|5| admin
+  ui -->|1| async
+  ui -->|6| facade
+  ui -->|27| model
+  ui -->|5| prims
+  classDef entry stroke:#d97706,stroke-width:4px
+  class ui,jsf,ejb3,async,admin,config,prims,ops entry

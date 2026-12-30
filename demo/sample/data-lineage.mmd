@@ -1,0 +1,31 @@
+%% Application programs to stores. DDL files, JCL jobs and the unmapped PingServlet2Entity are left out; see topology.json.
+graph LR
+  ACCOUNTEJB[("ACCOUNTEJB")]
+  ACCOUNTPROFILEEJB[("ACCOUNTPROFILEEJB")]
+  HOLDINGEJB[("HOLDINGEJB")]
+  KEYGENEJB[("KEYGENEJB")]
+  ORDEREJB[("ORDEREJB")]
+  QUOTEEJB[("QUOTEEJB")]
+  TradeBrokerQueue[("TradeBrokerQueue")]
+  TradeStreamerTopic[("TradeStreamerTopic")]
+  daytrader_properties[("daytrader.properties")]
+  TradeBrokerQueue -->|read| DTBroker3MDB
+  TradeStreamerTopic -->|read| DTStreamer3MDB
+  KeySequenceDirect ==>|read and write| KEYGENEJB
+  QUOTEEJB -->|read| MarketSummarySingleton
+  TradeDirect ==>|read and write| ACCOUNTEJB
+  TradeDirect ==>|read and write| ACCOUNTPROFILEEJB
+  TradeDirect ==>|read and write| HOLDINGEJB
+  TradeDirect ==>|read and write| ORDEREJB
+  TradeDirect ==>|read and write| QUOTEEJB
+  TradeDirect ==>|write| TradeBrokerQueue
+  TradeDirect ==>|write| TradeStreamerTopic
+  TradeSLSBBean ==>|read and write| ACCOUNTEJB
+  TradeSLSBBean ==>|read and write| ACCOUNTPROFILEEJB
+  TradeSLSBBean ==>|read and write| HOLDINGEJB
+  TradeSLSBBean ==>|read and write| KEYGENEJB
+  TradeSLSBBean ==>|read and write| ORDEREJB
+  TradeSLSBBean ==>|read and write| QUOTEEJB
+  TradeSLSBBean ==>|write| TradeBrokerQueue
+  TradeSLSBBean ==>|write| TradeStreamerTopic
+  daytrader_properties -->|read| TradeWebContextListener

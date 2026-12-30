@@ -74,14 +74,15 @@ function Rules({ ctx }: { ctx: Ctx }) {
   const [prio, setPrio] = useState('all');
   const shown = rules?.filter((r) => prio === 'all' || r.priority === prio) ?? [];
   const format = values.format === 'csv' ? 'csv' : 'xlsx', other = format === 'csv' ? 'xlsx' : 'csv';
+  const sheetName = (ext: string) => `${wf.project.name}-rules-signoff.${ext}`;
   return <>
     <Card title="Before it runs">
       <Choice node={ctx.node} name="format" notes={{ xlsx: 'Verified is a drop-down: yes, no or clarification.', csv: 'Plain text that opens in any spreadsheet program.' }} />
       <Choice node={ctx.node} name="depth" notes={{ standard: 'About one rule per 40 to 80 lines of logic.', thorough: 'One rule per decision. Uses more agents and costs more.' }} />
     </Card>
     <Card title="Business rules" aside={!!rules?.length && <>
-      <a className="link" href={api.sheetUrl(wf.id, other)}>as {other === 'csv' ? 'CSV' : 'Excel'}</a>
-      <a className="button primary" href={api.sheetUrl(wf.id, format)}><Download size={13} />Download the sign-off sheet</a>
+      <a className="link" href={api.sheetUrl(wf.id, other)} download={sheetName(other)}>as {other === 'csv' ? 'CSV' : 'Excel'}</a>
+      <a className="button primary" href={api.sheetUrl(wf.id, format)} download={sheetName(format)}><Download size={13} />Download the sign-off sheet</a>
     </>}>
       {!rules?.length ? <Empty ctx={ctx}>{rules ? 'BUSINESS_RULES.md exists, but no rule cards could be read from it.' : 'The extracted rules are listed here, with a sheet your client can sign off.'}</Empty> : <>
         <p>Send the sheet to whoever signs off the rules. They fill in <b>Verified</b> and <b>Clarification</b>, and may correct the rule text. Then submit it in the Rules-Submission stage.</p>

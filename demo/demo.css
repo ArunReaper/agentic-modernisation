@@ -1,0 +1,16 @@
+#root { height: 100vh; display: flex; flex-direction: column; }
+#root > .app { flex: 1; height: auto; min-height: 0; }
+.strip { display: flex; align-items: center; gap: 12px; padding: 7px 14px; background: #1b2330; color: #fff; }
+.strip b { white-space: nowrap; }
+.strip span { flex: 1; color: #d5dbe5; }
+.strip.invented { background: #7a3f00; } .strip.invented span { color: #ffe9cf; }
+.strip a { color: #fff; white-space: nowrap; }
+.strip button { padding: 3px 10px; background: none; border-color: #ffffff66; color: #fff; }
+.strip button:hover:not(:disabled) { background: #ffffff22; }
+.strip small { display: none; }
+/* There is no agent session to open in a terminal. */
+.reply .row .link { display: none; } .reply .row { justify-content: flex-end; }
+@media (max-width: 800px) { .strip { flex-wrap: wrap; } .strip span { flex-basis: 100%; order: 1; } .strip small { display: block; order: 2; } }
+@media print { .strip { display: none; } #root { display: block; height: auto; } }
+/* The demo cannot know whether the visitor's computer could run a scan. */
+.notice.good { display: none; }
